@@ -77,6 +77,18 @@ body {
   border: 1px solid rgba(217, 76, 76, 0.4);
 }
 
+/* 4. 計時器剩餘 30 秒危急呼吸燈動畫 */
+.battle-timer.danger {
+  border-color: #ff2222 !important;
+  color: #ff3333 !important;
+  animation: timer-breath 1s infinite alternate;
+}
+
+@keyframes timer-breath {
+  0% { box-shadow: 0 0 4px rgba(255, 34, 34, 0.2); }
+  100% { box-shadow: 0 0 14px rgba(255, 34, 34, 0.8); }
+}
+
 .progress-track {
   width: 100%;
   height: 8px;
@@ -221,14 +233,21 @@ body {
   object-fit: cover;
 }
 
-.image-placeholder {
-  color: #adb5cc;
-  font-size: 0.95rem;
-  letter-spacing: 1px;
-  border: 1px dashed #3a425a;
-  padding: 12px 20px;
-  border-radius: 8px;
-  background: rgba(16, 20, 30, 0.7);
+/* 6. 國畫墨韻備援立繪視覺（Fallback） */
+.image-placeholder,
+.image-placeholder.ink-fallback {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle, #252b3b 0%, #0c0d12 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #d9a84c;
+  font-size: 1.15rem;
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  border: 1px solid #3d465d;
 }
 
 /* 戰報與提示 */
@@ -295,11 +314,18 @@ body {
   background-color: #0e1017;
 }
 
+/* 3. 封穴/走火入魔禁用狀態 */
 .matrix-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   gap: 7px;
   user-select: none;
+}
+
+.matrix-grid.sealed {
+  filter: grayscale(0.8) blur(1px);
+  pointer-events: none;
+  cursor: not-allowed;
 }
 
 .char-btn {
@@ -324,33 +350,44 @@ body {
   background: #2e354a;
 }
 
+/* 1. 補齊選中按鈕金色筆墨發光與凹陷反饋 */
 .char-btn.selected {
-  background: linear-gradient(180deg, #b88628 0%, #d49f33 100%);
-  color: #120e06;
-  border-color: #ffe08a;
-  transform: scale(0.95);
-  box-shadow: 0 0 10px rgba(226, 179, 88, 0.6);
+  background: linear-gradient(180deg, #d9a84c 0%, #a6731e 100%);
+  color: #11141c;
+  border-color: #ffd88a;
+  transform: scale(0.94);
+  box-shadow: 0 0 12px rgba(226, 179, 88, 0.7);
 }
 
+/* 2. 成語匹配消除狀態（隱藏且不佔互動） */
+.char-btn.matched,
 .char-btn.cleared {
-  background: #11141c;
-  border-color: #1c2230;
-  color: #3f475f;
-  cursor: default;
-  box-shadow: none;
-  transform: none;
+  visibility: hidden;
+  pointer-events: none;
 }
 
-/* 走火入魔視覺干擾特效 */
+/* 7. 意境提示微光高亮 */
+.char-btn.hint-glow {
+  border-color: #4cd98b !important;
+  box-shadow: 0 0 10px rgba(76, 217, 139, 0.8);
+  animation: hint-pulse 0.8s infinite alternate;
+}
+
+@keyframes hint-pulse {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.06); }
+}
+
+/* 5. 氣刃出招命中震屏特效 */
 .screen-shake {
-  animation: violent-shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+  animation: shake-action 0.25s cubic-bezier(.36,.07,.19,.97) both;
 }
 
-@keyframes violent-shake {
-  10%, 90% { transform: translate3d(-2px, 2px, 0); }
-  20%, 80% { transform: translate3d(3px, -2px, 0); }
-  30%, 50%, 70% { transform: translate3d(-4px, 3px, 0); }
-  40%, 60% { transform: translate3d(4px, -3px, 0); }
+@keyframes shake-action {
+  10%, 90% { transform: translate3d(-2px, -1px, 0); }
+  20%, 80% { transform: translate3d(3px, 2px, 0); }
+  30%, 50%, 70% { transform: translate3d(-4px, -3px, 0); }
+  40%, 60% { transform: translate3d(4px, 3px, 0); }
 }
 
 .distorted {
