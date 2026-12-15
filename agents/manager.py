@@ -44,7 +44,7 @@ def notify_discord(content: str):
 def main():
     user_prompt = f"Issue 標題：{ISSUE_TITLE}\nIssue 內容：{ISSUE_BODY}"
     resp = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=user_prompt,
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
