@@ -1,1 +1,22 @@
-
+{
+  "initial_state": { "hp": 100, "stamina": 50, "inventory": ["生鏽短劍"] },
+  "scenes": {
+    "start": {
+      "title": "廢棄地牢入口",
+      "image": "assets/scenes/start.jpg",
+      "text": "潮濕的冷風從鐵門縫隙吹出，前方傳來沉重的腳步聲。",
+      "choices": [
+        {
+          "label": "握緊短劍，直接衝進去突襲（消耗 10 體力）",
+          "cost": { "stamina": -10 },
+          "next_scene": "goblin_ambush"
+        },
+        {
+          "label": "屏住呼吸，躲在石柱後觀察",
+          "cost": {},
+          "next_scene": "stealth_observe"
+        }
+      ]
+    }
+  }
+}
