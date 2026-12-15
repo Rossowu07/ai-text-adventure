@@ -10,9 +10,13 @@ FIX_HINT = os.environ.get("FIX_HINT", "").strip()
 
 ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
 
-FORBIDDEN_JS_REGEX = re.compile(
-    r"\.innerHTML\s*=|\.outerHTML\s*=|\beval\s*\(|\bdocument\.write\s*\(|\.insertAdjacentHTML\s*\("
-)
+FORBIDDEN_RULES = [
+    (re.compile(r"\.innerHTML\s*="), "禁止使用 innerHTML ="),
+    (re.compile(r"\.outerHTML\s*="), "禁止使用 outerHTML ="),
+    (re.compile(r"\beval\s*\("), "禁止使用 eval()"),
+    (re.compile(r"\bdocument\.write\s*\("), "禁止使用 document.write()"),
+    (re.compile(r"\.insertAdjacentHTML\s*\("), "禁止使用 insertAdjacentHTML()"),
+]
 
 PLAN_FILES_PROMPT = """
 你是武俠文字冒險網頁遊戲的「程式設計部主管」。
@@ -31,10 +35,10 @@ SINGLE_FILE_PROMPT = """
 請根據企劃規格書與修復對策，輸出修改後的「{target_file}」完整檔案內容。
 
 嚴格規則：
-1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML、outerHTML、eval()、document.write()、insertAdjacentHTML()（連註解中都不可出現這些字眼），一律使用 textContent 與標準 DOM API。
+1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML、outerHTML、eval()、document.write()、insertAdjacentHTML()（包含任何註解或舊程式碼中都必須徹底刪除），一律改用 textContent、document.createElement 與明確的 if/switch 邏輯。
 2. 劇情規範：若目標為 data/story.json，必須輸出完整且合法的 JSON，所有 next_scene 皆須對應到 scenes 中存在的節點，不可省略任何括號或截斷。
 3. DOM 對齊規範：engine.js 中使用 getElementById() 抓取的每一個 id，都必須在 index.html 中真實存在。
-4. 輸出格式：請直接輸出「{target_file}」的純原始碼內容，不要加上任何解釋文字或前後說明。
+4. 輸出格式：請直接輸出「{target_file}」的純原始碼內容，不要加上任何解釋文字或 Markdown 標記。
 """
 
 JSON_REPAIR_PROMPT = """
@@ -53,6 +57,15 @@ def strip_code_fences(text: str) -> str:
             lines = lines[:-1]
         cleaned = "\n".join(lines).strip()
     return cleaned
+
+
+def find_forbidden_lines(content: str) -> list[str]:
+    hits = []
+    for lineno, line in enumerate(content.splitlines(), start=1):
+        for pattern, label in FORBIDDEN_RULES:
+            if pattern.search(line):
+                hits.append(f"第 {lineno} 行（{label}）：{line.strip()[:100]}")
+    return hits
 
 
 def load_current_files() -> str:
@@ -77,7 +90,6 @@ def main():
         f"【目前遊戲檔案現況】：\n{current_codebase}"
     )
 
-    # 第一步：先決定要改哪幾個檔案（極短 JSON，不會截斷）
     plan_raw = call_gemini(
         contents=base_context,
         system_instruction=PLAN_FILES_PROMPT,
@@ -88,7 +100,6 @@ def main():
     summary = plan_data.get("summary", "")
 
     written = []
-    # 第二步：逐檔單獨生成完整程式碼，各自享有獨立輸出空間
     for path in targets:
         print(f"[DEV] 正在單獨生成檔案：{path}...")
         file_prompt = f"目標修改檔案：{path}\n\n{base_context}"
@@ -99,22 +110,30 @@ def main():
         )
         content = strip_code_fences(raw_content)
 
-        # 若為 JS/HTML 且誤寫入資安禁用語法，當場自我重寫一次
-        if path in ("engine.js", "index.html") and FORBIDDEN_JS_REGEX.search(content):
-            print(f"[DEV] 偵測到 {path} 含有資安禁用語法，立即自我重寫修正...")
-            retry_prompt = (
-                f"你剛才輸出的 {path} 包含了被資安禁止的語法（innerHTML / eval / document.write）。"
-                f"請改用 document.createElement 與 textContent 徹底重寫 {path}，並確保連註解都不包含上述禁用關鍵字：\n\n{content}"
-            )
-            content = strip_code_fences(
-                call_gemini(
-                    contents=retry_prompt,
-                    system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
-                    json_mode=False,
+        # 若為 JS/HTML，最多執行 3 次精準行號自檢與重寫，直到 0 違規
+        if path in ("engine.js", "index.html"):
+            for fix_try in range(1, 4):
+                violations = find_forbidden_lines(content)
+                if not violations:
+                    break
+                violation_report = "\n".join(violations)
+                print(f"[DEV] {path} 第 {fix_try} 次資安自檢發現違規：\n{violation_report}")
+                retry_prompt = (
+                    f"以下 {path} 程式碼在指定行號仍包含資安禁止語法，請逐一改寫或刪除這些行（連註解也不可保留該關鍵字），"
+                    f"並輸出完整乾淨的 {path} 原始碼：\n\n【違規明細】：\n{violation_report}\n\n【待修正完整程式碼】：\n{content}"
                 )
-            )
+                content = strip_code_fences(
+                    call_gemini(
+                        contents=retry_prompt,
+                        system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
+                        json_mode=False,
+                    )
+                )
 
-        # 若為 JSON 檔，驗證合法性；若截斷則自動自我修復一次
+            remaining = find_forbidden_lines(content)
+            if remaining:
+                raise RuntimeError(f"{path} 經 3 次自檢重寫仍含資安違規：{'; '.join(remaining)}")
+
         if path.endswith(".json"):
             try:
                 parsed = json.loads(content)
