@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import time
+import traceback
 import requests
 from llm_client import call_gemini
 
@@ -20,7 +21,7 @@ TROUBLESHOOT_PROMPT = """
 你正在召集【企劃部、程式設計部、專職偵錯部】進行跨部門深入探討會議，務必找出根本原因並制定可執行的解決方案。
 
 請嚴格輸出以下繁體中文結構（精簡扼要，300 字以內）：
-1. 【問題根因分析】：精準指出是企劃規格不清、語法縮排、DOM ID 不匹配、JSON 節點斷裂或生圖超時。
+1. 【問題根因分析】：精準指出是企劃規格不清、語法縮排、DOM ID 不匹配、JSON 結構錯誤（例如外層誤寫成 list 而非 {"scenes": {...}}）或生圖超時。
 2. 【跨部門決議與具體修復步驟】：明確指示程式部或美術部下一輪該修改哪個檔案、哪個函式或欄位，確保一次修復。
 """
 
@@ -29,7 +30,6 @@ def notify_discord(msg: str):
     print(msg)
     if not DISCORD_WEBHOOK_URL:
         return
-    # 依換行自動切分為多段（每段不超過 1900 字），避免超過 Discord 2000 字元上限遭截斷
     chunks = []
     current = ""
     for line in msg.splitlines(keepends=True):
@@ -116,14 +116,24 @@ def inspect_dev() -> list[str]:
     except Exception as e:
         return [f"story.json 解析失敗：{e}"]
 
-    scenes = story.get("scenes", {})
+    if not isinstance(story, dict):
+        return [f"story.json 最外層格式錯誤：必須為 JSON 物件（dict），目前卻是 {type(story).__name__}，請改為 {{\"scenes\": {{\"start\": ...}}}} 結構"]
+
+    scenes = story.get("scenes")
+    if not isinstance(scenes, dict) or not scenes:
+        return ["story.json 缺少有效的 `scenes` 字典物件（必須包含 `start` 節點）"]
+
     if "start" not in scenes:
         errors.append("缺少起始節點 start")
     for sid, sdata in scenes.items():
+        if not isinstance(sdata, dict):
+            errors.append(f"場景 `{sid}` 內容必須為物件（dict）")
+            continue
         for c in sdata.get("choices", []):
-            nxt = c.get("next_scene")
-            if nxt and nxt not in scenes:
-                errors.append(f"場景 `{sid}` 指向不存在節點 `{nxt}`")
+            if isinstance(c, dict):
+                nxt = c.get("next_scene")
+                if nxt and nxt not in scenes:
+                    errors.append(f"場景 `{sid}` 指向不存在節點 `{nxt}`")
     return errors
 
 
@@ -135,14 +145,18 @@ def inspect_art() -> list[str]:
     except Exception:
         return ["無法讀取 story.json 檢查圖片"]
 
-    for sid, sdata in story.get("scenes", {}).items():
-        img = sdata.get("image", "").strip()
-        if not img or not os.path.exists(img):
-            missing.append(sid)
+    if not isinstance(story, dict) or not isinstance(story.get("scenes"), dict):
+        return ["story.json 結構非標準 {\"scenes\": {...}} 物件，無法檢查插圖"]
+
+    for sid, sdata in story["scenes"].items():
+        if isinstance(sdata, dict):
+            img = sdata.get("image", "").strip()
+            if not img or not os.path.exists(img):
+                missing.append(sid)
     return missing
 
 
-def main():
+def run_pipeline():
     dev_pending = NEEDS_DEV
     art_pending = NEEDS_ART or NEEDS_DEV
     plan_spec_text = ""
@@ -186,7 +200,7 @@ def main():
                 dept_status["專職偵錯部"] = "⏸️ 等待程式部產出檔案後才能偵錯"
                 resolution = deep_troubleshoot("程式設計部（腳本執行異常）", log)
                 dev_fix_hint = resolution
-                last_dev_summary = "程式部執行腳本異常（詳見上方第 3 輪會診根因）"
+                last_dev_summary = "程式部執行腳本異常（詳見上方最後一輪會診根因）"
                 discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（程式部異常）\n{resolution}")
                 round_notes.append("💻 程式部：⚠️ 執行異常，主管已召集相關部門深入探討並制定修復對策")
             else:
@@ -201,7 +215,7 @@ def main():
                         round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
                     else:
                         dept_status["程式設計部"] = "⚠️ 偵錯發現問題，修復中"
-                        dept_status["專職偵錯部"] = "⚠️ 偵錯腳本異常或攔截到 Bug"
+                        dept_status["專職偵錯部"] = "⚠️ 攔截到 Bug，退回重修"
                         resolution = deep_troubleshoot("程式設計部＋專職偵錯部（Bug 會診）", dbg_log)
                         dev_fix_hint = resolution
                         last_dev_summary = "偵錯部未通過（詳見上方最後一輪會診根因）"
@@ -209,9 +223,9 @@ def main():
                         round_notes.append("🐞 偵錯部：⚠️ 未通過，主管已召集相關部門會診並排入下一輪修正")
                 else:
                     raw_issue_str = "；".join(dev_issues)
-                    dept_status["程式設計部"] = "⚠️ 劇情節點驗收未通過"
-                    dept_status["專職偵錯部"] = "⏸️ 等待劇情節點修復後進入偵錯"
-                    resolution = deep_troubleshoot("企劃部＋程式設計部（劇情節點斷裂會診）", raw_issue_str)
+                    dept_status["程式設計部"] = "⚠️ 劇情結構驗收未通過"
+                    dept_status["專職偵錯部"] = "⏸️ 等待劇情結構修復後進入偵錯"
+                    resolution = deep_troubleshoot("企劃部＋程式設計部（劇情結構會診）", raw_issue_str)
                     dev_fix_hint = resolution
                     last_dev_summary = f"劇情結構未通過：{raw_issue_str}"
                     discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（劇情結構會診）\n{resolution}")
@@ -239,11 +253,9 @@ def main():
                     last_art_summary = raw_art_err
                     round_notes.append(f"🎨 美術部：⚠️ 尚缺 {len(missing_imgs)} 張圖，主管督促退回補畫")
 
-        # 3. 檢查是否全數完工
         if not dev_pending and not art_pending:
             break
 
-        # 4. 未完工且還有重試次數：回報進度並展開下一輪督導
         if round_idx < MAX_ROUNDS:
             notify_discord(
                 f"⏳ **【AI 主管督導進度回報】Issue #{ISSUE_NUMBER}（第 {round_idx}/{MAX_ROUNDS} 輪）**\n"
@@ -252,7 +264,6 @@ def main():
             )
             time.sleep(10)
 
-    # 產出給董事長的《AI 主管工作狀況總報告》
     all_done = (not dev_pending) and (not art_pending)
     status_lines = [f"- **{dept}**：{st}" for dept, st in dept_status.items()]
     discussion_section = (
@@ -273,7 +284,7 @@ def main():
             unresolved.append(f"- **美術線**：{last_art_summary}")
         next_step_note = (
             "### 🚨 仍待解決摘要\n" + "\n".join(unresolved) +
-            "\n👉 **下一步**：若已有檔案變動將自動打包 PR 供審閱；若無檔案變動則不建立空白 PR。"
+            "\n👉 **下一步**：若已有檔案變動將自動打包 PR 供審閱；若無檔案異動則不建立空白 PR。"
         )
 
     full_report = (
@@ -285,6 +296,20 @@ def main():
 
     post_issue_comment(full_report)
     notify_discord(full_report)
+
+
+def main():
+    try:
+        run_pipeline()
+    except Exception as fatal_err:
+        err_trace = traceback.format_exc()[-1000:]
+        emergency_msg = (
+            f"🚨 **【AI 主管系統異常緊急回報】Issue #{ISSUE_NUMBER}**\n"
+            f"督導管線執行期間發生未預期例外：\n```text\n{err_trace}\n```"
+        )
+        post_issue_comment(emergency_msg)
+        notify_discord(emergency_msg)
+        raise
 
 
 if __name__ == "__main__":
