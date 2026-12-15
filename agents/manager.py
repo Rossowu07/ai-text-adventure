@@ -117,17 +117,11 @@ def set_outputs(needs_dev: bool, needs_art: bool, final_spec: str = ""):
 
 
 def main():
-    is_discussion_title = ISSUE_TITLE.strip().startswith(("[討論]", "【討論】"))
-    is_start_command = "/開工" in COMMENT_BODY
+    # 只要留言或內文出現 /開工 才派單；否則所有新單與留言一律先討論
+    is_start_command = ("/開工" in COMMENT_BODY) or ("/開工" in ISSUE_BODY)
 
-    # 情況 A：留言觸發，但不是討論單也沒有下達 /開工 -> 忽略
-    if EVENT_NAME == "issue_comment" and not is_discussion_title and not is_start_command:
-        print("非討論單的一般留言，略過執行。")
-        set_outputs(False, False)
-        return
-
-    # 情況 B：進入「董事長會議室」討論模式（不派工、只回覆討論）
-    if is_discussion_title and not is_start_command:
+    # 情況 A：尚未下達 /開工 -> 一律進入「董事長會議室」討論模式（不派工）
+    if not is_start_command:
         history = fetch_discussion_history()
         reply = call_gemini_with_retry(history, DISCUSS_PROMPT, json_mode=False)
         post_issue_comment(f"### 💬 AI 主管討論回覆\n\n{reply.strip()}")
@@ -135,8 +129,8 @@ def main():
         set_outputs(False, False)
         return
 
-    # 情況 C：正式派單開工（一般新 Issue，或在討論單留言 /開工）
-    source_text = fetch_discussion_history() if is_start_command else f"Issue 標題：{ISSUE_TITLE}\nIssue 內容：{ISSUE_BODY}"
+    # 情況 B：收到 /開工 -> 正式派單開工
+    source_text = fetch_discussion_history()
     raw_json = call_gemini_with_retry(source_text, DISPATCH_PROMPT, json_mode=True)
     decision = json.loads(raw_json)
     depts = decision.get("departments", [])
