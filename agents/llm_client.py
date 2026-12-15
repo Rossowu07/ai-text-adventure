@@ -6,7 +6,6 @@ from google.genai import types
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# 參考 Skill 01 / 03 / 04 實戰驗證之優先模型清單
 PRIORITY_MODELS = [
     "gemini-3.8-flash",
     "gemini-flash-latest",
@@ -22,7 +21,7 @@ BLOCKED_KEYWORDS = (
 
 
 def get_available_models() -> list[str]:
-    """動態探索可用 Gemini 文字生成模型，依優先清單 + lite -> flash -> others 排序。"""
+    """動態探索可用 Gemini 文字生成模型，依優先清單 + flash -> lite -> others 排序。"""
     discovered = []
     try:
         for m in client.models.list():
@@ -44,7 +43,7 @@ def get_available_models() -> list[str]:
     other_models = [m for m in discovered if m not in lite_models and m not in flash_models]
 
     ordered = []
-    for m in PRIORITY_MODELS + lite_models + flash_models + other_models:
+    for m in PRIORITY_MODELS + flash_models + lite_models + other_models:
         if m not in ordered:
             ordered.append(m)
     return ordered
@@ -79,11 +78,9 @@ def call_gemini(contents: str, system_instruction: str = "", json_mode: bool = F
             except Exception as e:
                 last_error = e
                 err_str = str(e)
-                # 404 模型不存在或 429 額度滿載 -> 立即切換下一個模型
                 if any(k in err_str for k in ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED")):
                     print(f"[LLM] {model_name} 觸發 404/429，立即切換備援模型...")
                     break
-                # 503 伺服器暫時高負載 -> 指數退避重試，仍失敗則切下一個模型
                 if any(k in err_str for k in ("503", "UNAVAILABLE", "overloaded", "timed out")):
                     wait_sec = 2 ** attempt  # 2s, 4s
                     print(f"[LLM] {model_name} 忙碌中（503），等待 {wait_sec} 秒...")
