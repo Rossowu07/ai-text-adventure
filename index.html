@@ -44,7 +44,7 @@
       <div class="combatant-card enemy-card">
         <div class="combatant-meta">
           <span id="enemy-name" class="unit-name enemy-name-text">血影堂小卒</span>
-          <span class="unit-val" id="enemy-hp-text">150 / 150</span>
+          <span class="unit-val" id="enemy-hp-text">120 / 120</span>
         </div>
         <div class="gauge-bar hp-bar"><div id="enemy-hp-bar" class="gauge-fill enemy-hp-fill" style="width: 100%;"></div></div>
         <div class="gauge-sub-row">
@@ -58,7 +58,7 @@
     <section class="scene-visual">
       <img id="scene-image" alt="戰鬥場景插圖" class="hidden" />
       <div id="image-placeholder" class="image-placeholder">
-        [ 戰場立繪：血影堂前哨・暗雲蔽月 ]
+        【墨韻交鋒：巡山暗哨】
       </div>
     </section>
 
@@ -67,7 +67,7 @@
       <div class="combat-prompt-bar">
         <span class="prompt-tag">當前選字：</span>
         <span id="selected-chars-display" class="selected-chars">（點擊下方 8×5 方陣選取四字成語出招）</span>
-        <button id="btn-clear-selection" class="btn-subtle hidden">重選</button>
+        <button id="btn-clear-selection" class="btn-subtle hidden" type="button">重選</button>
       </div>
       <div id="action-log" class="action-log">凝神聚氣，在 8×5 奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
     </section>
@@ -77,12 +77,17 @@
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
 
-    <!-- 互動彈跳層（三選一獎勵／江湖奇遇／結算） -->
-    <div id="modal-overlay" class="modal-overlay hidden">
+    <!-- 劇情抉擇專用彈窗 (AVG Modal) -->
+    <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
       <div class="modal-content">
-        <h2 id="modal-title" class="modal-title"></h2>
-        <p id="modal-desc" class="modal-desc"></p>
-        <div id="modal-options" class="modal-options"></div>
+        <div class="modal-header">
+          <span id="modal-badge" class="modal-badge">江湖奇遇</span>
+          <h2 id="modal-title" class="modal-title">劇情標題</h2>
+        </div>
+        <div id="modal-desc" class="modal-desc">章節劇情文字...</div>
+        <div id="modal-options" class="modal-options">
+          <!-- 由 JS 動態生成選項按鈕 -->
+        </div>
       </div>
     </div>
   </main>
