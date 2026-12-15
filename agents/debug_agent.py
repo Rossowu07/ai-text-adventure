@@ -35,8 +35,8 @@ def check_dom_alignment() -> list[str]:
     with open("engine.js", "r", encoding="utf-8") as f:
         js = f.read()
 
-    html_ids = set(re.findall(r'id=["\']([^"\']+)["\']', html))
-    js_ids = set(re.findall(r'getElementById\(["\']([^"\']+)["\']\)', js))
+    html_ids = set(re.findall(r'id=[\'"]([^\'"]+)[\'"]', html))
+    js_ids = set(re.findall(r'getElementById\([\'"]([^\'"]+)[\'"]\)', js))
 
     missing_ids = js_ids - html_ids
     if missing_ids:
@@ -52,11 +52,11 @@ def check_ai_logic() -> list[str]:
                 files_text.append(f"=== {path} ===\n{f.read()}\n")
 
     raw_text = call_gemini(
-    contents="\n".join(files_text),
-    system_instruction=SYSTEM_PROMPT,
-    json_mode=True,
-)
-result = json.loads(raw_text)
+        contents="\n".join(files_text),
+        system_instruction=SYSTEM_PROMPT,
+        json_mode=True,
+    )
+    result = json.loads(raw_text)
 
     if not result.get("passed", True):
         return result.get("bugs", ["AI 偵錯部回報邏輯異常"])
@@ -70,7 +70,7 @@ def main():
         all_bugs.extend(check_ai_logic())
 
     if all_bugs:
-        print("DEBUG_FAILED:" + " || ".join(all_bugs))
+        print("DEBUG_FAILED: " + " || ".join(all_bugs))
         raise SystemExit(1)
 
     print("DEBUG_PASSED: 所有語法、DOM 對齊與遊戲邏輯檢查皆通過。")
