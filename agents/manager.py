@@ -76,10 +76,12 @@ def main():
 
     # 3. 輸出給 GitHub Actions 下一步驟判斷
     needs_dev = "true" if "dept:dev" in depts else "false"
+    needs_art = "true" if "dept:art" in depts else "false"
     github_output = os.environ.get("GITHUB_OUTPUT")
     if github_output:
         with open(github_output, "a", encoding="utf-8") as f:
             f.write(f"needs_dev={needs_dev}\n")
+            f.write(f"needs_art={needs_art}\n")
 
     notify_discord(f"👔 **AI 主管已接單**（Issue #{ISSUE_NUMBER}）\n需求：{summary}\n已派發給：`{', '.join(depts)}`")
 
