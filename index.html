@@ -65,15 +65,21 @@
     <!-- 戰況戰報與成語招式提示 -->
     <section class="story-panel">
       <div class="combat-prompt-bar">
-        <span class="prompt-tag">當前選字：</span>
-        <span id="selected-chars-display" class="selected-chars">（點擊下方 8×5 方陣選取四字成語出招）</span>
-        <button id="btn-clear-selection" class="btn-subtle hidden">重選</button>
+        <div class="prompt-left">
+          <span class="prompt-tag">當前選字：</span>
+          <span id="selected-chars-display" class="selected-chars">（點選下方方陣成語出招）</span>
+          <button id="btn-clear-selection" class="btn-subtle hidden">重選</button>
+        </div>
+        <div class="prompt-actions">
+          <button id="btn-hint" class="btn-wood">💡 提示 (<span id="hint-count">5</span>)</button>
+          <button id="btn-restart" class="btn-wood">🔄 重啟 (<span id="restart-count">5</span>)</button>
+        </div>
       </div>
-      <div id="action-log" class="action-log">凝神聚氣，在 8×5 奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
+      <div id="action-log" class="action-log">凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
     </section>
 
-    <!-- 8x5 奇門文字方陣 -->
-    <section class="matrix-container" aria-label="8乘5文字方陣">
+    <!-- 動態奇門文字方陣 (支援 4x4, 6x6, 8x8) -->
+    <section class="matrix-container" aria-label="奇門文字方陣">
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
 
