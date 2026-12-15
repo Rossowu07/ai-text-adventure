@@ -1,1 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>深淵迴廊｜暗黑奇幻文字動作冒險</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-container">
+    <header class="status-bar" aria-label="角色狀態">
+      <div class="stat">
+        <span class="stat-label">生命 HP</span>
+        <span id="stat-hp" class="stat-value hp">100</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">體力 SP</span>
+        <span id="stat-sp" class="stat-value sp">50</span>
+      </div>
+      <div class="stat inventory-box">
+        <span class="stat-label">背包</span>
+        <span id="stat-inventory" class="stat-value">無</span>
+      </div>
+    </header>
+
+    <section class="scene-visual">
+      <img id="scene-image" alt="場景插圖" class="hidden" />
+      <div id="image-placeholder" class="image-placeholder">
+        [ 等待美術 Agent 繪製場景插圖 ]
+      </div>
+    </section>
+
+    <section class="story-panel">
+      <h1 id="scene-title">載入中...</h1>
+      <p id="scene-text">正在讀取地牢檔案...</p>
+      <div id="action-log" class="action-log hidden"></div>
+    </section>
+
+    <section id="choices-container" class="choices-container" aria-label="行動選項">
+      <!-- 由 engine.js 動態生成按鈕 -->
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+</body>
+</html>
 
