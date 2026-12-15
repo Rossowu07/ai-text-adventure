@@ -4,14 +4,10 @@ import os
 import time
 import urllib.parse
 import requests
-from google import genai
-from google.genai import types
+from llm_client import call_gemini
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 STORY_PATH = "data/story.json"
 ASSETS_DIR = os.path.normpath("assets/scenes")
-
-client = genai.Client(api_key=GEMINI_API_KEY)
 
 PROMPT_SYSTEM = """
 你是武俠遊戲的資深美術總監。
@@ -22,15 +18,13 @@ PROMPT_SYSTEM = """
 - 只輸出英文提示詞本身，不要加引號或額外說明
 """
 
-
 def build_image_prompt(title: str, text: str) -> str:
-    resp = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
+    result = call_gemini(
         contents=f"場景標題：{title}\n劇情描述：{text}",
-        config=types.GenerateContentConfig(system_instruction=PROMPT_SYSTEM),
+        system_instruction=PROMPT_SYSTEM,
+        json_mode=False,
     )
-    return resp.text.strip()
-
+    return result.strip()
 
 def download_pollinations_image(prompt: str, save_path: str, seed: int) -> bool:
     encoded = urllib.parse.quote(prompt, safe="")
