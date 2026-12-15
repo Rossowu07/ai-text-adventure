@@ -2,83 +2,83 @@
   "initial_state": {
     "hp": 100,
     "stamina": 50,
-    "inventory": ["生鏽短劍", "初級治癒藥水"]
+    "inventory": ["青鋒劍", "金創藥"]
   },
   "scenes": {
     "start": {
-      "title": "01｜廢棄地牢入口",
+      "title": "01｜殘月荒廟",
       "image": "assets/scenes/start.jpg",
-      "text": "潮濕的冷風從生鏽的鐵柵門縫隙吹出，火把在石牆上投下搖晃的影子。\n前方黑暗的走廊裡，傳來哥布林低沉的嘶吼與金屬拖地聲。",
+      "text": "暴雨傾盆，你暫避於山道旁的破敗土地廟。火堆將熄之際，廟外傳來急促的馬蹄聲與刀劍出鞘的脆響。\n魔教「血影堂」的追兵已將廟門團團圍住，懷中藏著的《玄天劍譜》殘頁絕不能落入敵手。",
       "choices": [
         {
-          "label": "握緊短劍，直接衝進去突襲（體力 -10）",
+          "label": "運起輕功破窗而出，搶佔屋簷先機（內力 -10）",
           "effects": { "stamina": -10 },
-          "next_scene": "goblin_ambush"
+          "next_scene": "roof_ambush"
         },
         {
-          "label": "屏住呼吸，貼牆躲在石柱後觀察（體力 -5）",
+          "label": "屏息藏身神像後方，伺機觀察敵情（內力 -5）",
           "effects": { "stamina": -5 },
-          "next_scene": "stealth_observe"
+          "next_scene": "statue_stealth"
         }
       ]
     },
-    "goblin_ambush": {
-      "title": "02｜哥布林伏擊走廊",
-      "image": "assets/scenes/goblin_ambush.jpg",
-      "text": "兩隻持斧哥布林從陰影中撲出！雖然你擋下了第一擊，但手臂仍被劃出一道傷口。\n前方就是通往深處祭壇的石門，你必須立刻做出反應。",
+    "roof_ambush": {
+      "title": "02｜雨夜飛簷激戰",
+      "image": "assets/scenes/roof_ambush.jpg",
+      "text": "你剛踏上青瓦，兩名血影堂殺手已揮舞雙鉤撲面而來！\n雨滑難行，你雖格開致命一擊，左肩仍被劃開一道血口。前方竹林便是突圍之路。",
       "choices": [
         {
-          "label": "飲下初級治癒藥水並反殺突破（生命 +20、體力 -10）",
-          "require_item": "初級治癒藥水",
-          "effects": { "hp": 20, "stamina": -10, "remove_item": "初級治癒藥水" },
-          "next_scene": "treasure_chamber"
+          "label": "吞服金創藥止血，施展劍招強行破陣（氣血 +20、內力 -10）",
+          "require_item": "金創藥",
+          "effects": { "hp": 20, "stamina": -10, "remove_item": "金創藥" },
+          "next_scene": "bamboo_duel"
         },
         {
-          "label": "硬扛傷害，揮劍強行殺出一條血路（生命 -35、體力 -15）",
+          "label": "硬扛一掌，以傷換傷殺出重圍（氣血 -35、內力 -15）",
           "effects": { "hp": -35, "stamina": -15 },
-          "next_scene": "treasure_chamber"
+          "next_scene": "bamboo_duel"
         }
       ]
     },
-    "stealth_observe": {
-      "title": "03｜陰影石柱與側門",
-      "image": "assets/scenes/stealth_observe.jpg",
-      "text": "你靜靜等待巡邏的哥布林走遠，意外在石柱底座發現一具冒險者遺骸，手中緊握著一把刻有符文的鑰匙。",
+    "statue_stealth": {
+      "title": "03｜神像暗格與密道",
+      "image": "assets/scenes/statue_stealth.jpg",
+      "text": "殺手們破門搜查卻未發現你的蹤跡。你無意間觸動神像底座機關，暗格中竟藏著一枚前輩高人遺留的「暴雨梨花針」。\n神像後方還有一條直通後山竹林的狹窄密道。",
       "choices": [
         {
-          "label": "拿走符文鑰匙，沿著側門繞進祭壇（獲得符文鑰匙）",
-          "effects": { "add_item": "符文鑰匙" },
-          "next_scene": "treasure_chamber"
+          "label": "收下暴雨梨花針，沿密道悄悄潛往竹林（獲得暴雨梨花針）",
+          "effects": { "add_item": "暴雨梨花針" },
+          "next_scene": "bamboo_duel"
         },
         {
-          "label": "趁機從背後突襲巡邏兵，清光威脅（體力 -10）",
+          "label": "趁殺手背對之際拔劍偷襲，奪路而逃（內力 -10）",
           "effects": { "stamina": -10 },
-          "next_scene": "goblin_ambush"
+          "next_scene": "roof_ambush"
         }
       ]
     },
-    "treasure_chamber": {
-      "title": "04｜石像鬼守衛的祭壇",
-      "image": "assets/scenes/treasure_chamber.jpg",
-      "text": "巨大的石像鬼在祭壇中央甦醒，雙眼燃起赤紅火焰，擋住了通往地面的最後一道大門。\n大門左側隱約可見一個符文鎖孔。",
+    "bamboo_duel": {
+      "title": "04｜斷魂竹林・堂主攔路",
+      "image": "assets/scenes/bamboo_duel.jpg",
+      "text": "剛衝出荒廟，竹林深處卻立著一名手持玄鐵重刀的魁梧漢子——正是血影堂副堂主「鐵面修羅」。\n他冷笑一聲，刀氣震落滿地竹葉，顯然已封死你通往官道的去路。",
       "choices": [
         {
-          "label": "插入符文鑰匙啟動隱藏密道，無傷繞過石像鬼",
-          "require_item": "符文鑰匙",
-          "effects": { "remove_item": "符文鑰匙" },
-          "next_scene": "dungeon_exit"
+          "label": "甩出暴雨梨花針逼退修羅，趁隙施展輕功脫身",
+          "require_item": "暴雨梨花針",
+          "effects": { "remove_item": "暴雨梨花針" },
+          "next_scene": "jianghu_dawn"
         },
         {
-          "label": "正面迎戰石像鬼，拚死一搏（生命 -50、體力 -15）",
+          "label": "傾盡內力正面接招，拚死一搏（氣血 -50、內力 -15）",
           "effects": { "hp": -50, "stamina": -15 },
-          "next_scene": "dungeon_exit"
+          "next_scene": "jianghu_dawn"
         }
       ]
     },
-    "dungeon_exit": {
-      "title": "05｜黎明前的地牢出口",
-      "image": "assets/scenes/dungeon_exit.jpg",
-      "text": "沉重的石門緩緩開啟，清冷的晨光灑落在你滿是塵土的鎧甲上。\n你成功活著走出了深淵迴廊，這只是冒險的第一章……",
+    "jianghu_dawn": {
+      "title": "05｜拂曉官道・風雲再起",
+      "image": "assets/scenes/jianghu_dawn.jpg",
+      "text": "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開血影堂追兵，踏上通往洛陽城的官道。\n遠方酒旗飄揚，這場江湖風波，才剛剛拉開序幕……",
       "is_ending": true,
       "choices": []
     }
