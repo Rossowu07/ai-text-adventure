@@ -27,9 +27,26 @@ TROUBLESHOOT_PROMPT = """
 
 def notify_discord(msg: str):
     print(msg)
-    if DISCORD_WEBHOOK_URL:
+    if not DISCORD_WEBHOOK_URL:
+        return
+    # 依換行自動切分為多段（每段不超過 1900 字），避免超過 Discord 2000 字元上限遭截斷
+    chunks = []
+    current = ""
+    for line in msg.splitlines(keepends=True):
+        if len(current) + len(line) > 1900:
+            if current.strip():
+                chunks.append(current.strip())
+            current = line
+        else:
+            current += line
+    if current.strip():
+        chunks.append(current.strip())
+
+    for idx, chunk in enumerate(chunks):
         try:
-            requests.post(DISCORD_WEBHOOK_URL, json={"content": msg[:1950]}, timeout=15)
+            requests.post(DISCORD_WEBHOOK_URL, json={"content": chunk}, timeout=15)
+            if idx < len(chunks) - 1:
+                time.sleep(1)
         except Exception as e:
             print(f"Discord 推播失敗：{e}")
 
@@ -130,9 +147,9 @@ def main():
     art_pending = NEEDS_ART or NEEDS_DEV
     plan_spec_text = ""
     dev_fix_hint = ""
-    last_dev_error = ""
-    last_art_error = ""
-    discussion_logs = []  # 記錄主管召集部門深入探討與解決問題的完整歷程
+    last_dev_summary = ""
+    last_art_summary = ""
+    discussion_logs = []
     dept_status = {
         "企劃部": "未派工",
         "程式設計部": "待執行" if dev_pending else "無須異動",
@@ -169,35 +186,34 @@ def main():
                 dept_status["專職偵錯部"] = "⏸️ 等待程式部產出檔案後才能偵錯"
                 resolution = deep_troubleshoot("程式設計部（腳本執行異常）", log)
                 dev_fix_hint = resolution
-                last_dev_error = resolution
+                last_dev_summary = "程式部執行腳本異常（詳見上方第 3 輪會診根因）"
                 discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（程式部異常）\n{resolution}")
                 round_notes.append("💻 程式部：⚠️ 執行異常，主管已召集相關部門深入探討並制定修復對策")
             else:
                 dev_issues = inspect_dev()
                 if not dev_issues:
-                    # 交給專職偵錯部進行語法、DOM 與邏輯抓蟲
                     dbg_ok, dbg_log = run_dept_script("agents/debug_agent.py")
                     if dbg_ok:
                         dev_pending = False
-                        last_dev_error = ""
+                        last_dev_summary = ""
                         dept_status["程式設計部"] = "✅ 已依企劃規格完成前端與劇情更新"
                         dept_status["專職偵錯部"] = "✅ 通過語法、DOM ID 與邏輯全套偵錯"
                         round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
                     else:
                         dept_status["程式設計部"] = "⚠️ 偵錯發現問題，修復中"
-                        dept_status["專職偵錯部"] = f"⚠️ 攔截到 Bug（{dbg_log[:120]}）"
+                        dept_status["專職偵錯部"] = "⚠️ 偵錯腳本異常或攔截到 Bug"
                         resolution = deep_troubleshoot("程式設計部＋專職偵錯部（Bug 會診）", dbg_log)
                         dev_fix_hint = resolution
-                        last_dev_error = resolution
+                        last_dev_summary = "偵錯部未通過（詳見上方最後一輪會診根因）"
                         discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（偵錯部抓蟲會診）\n{resolution}")
-                        round_notes.append("🐞 偵錯部：⚠️ 抓到 Bug，主管已召集企劃／程式／偵錯三部門會診並退回重修")
+                        round_notes.append("🐞 偵錯部：⚠️ 未通過，主管已召集相關部門會診並排入下一輪修正")
                 else:
                     raw_issue_str = "；".join(dev_issues)
                     dept_status["程式設計部"] = "⚠️ 劇情節點驗收未通過"
                     dept_status["專職偵錯部"] = "⏸️ 等待劇情節點修復後進入偵錯"
                     resolution = deep_troubleshoot("企劃部＋程式設計部（劇情節點斷裂會診）", raw_issue_str)
                     dev_fix_hint = resolution
-                    last_dev_error = resolution
+                    last_dev_summary = f"劇情結構未通過：{raw_issue_str}"
                     discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（劇情結構會診）\n{resolution}")
                     round_notes.append("💻 程式部：⚠️ 劇情結構未通過，主管已召集企劃與程式部深入探討修正")
 
@@ -207,20 +223,20 @@ def main():
             if not ok:
                 dept_status["美術設計部"] = "❌ 執行腳本異常"
                 resolution = deep_troubleshoot("美術設計部（生圖腳本異常）", log)
-                last_art_error = resolution
+                last_art_summary = "美術部執行腳本異常（詳見上方會診根因）"
                 discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（美術部異常）\n{resolution}")
                 round_notes.append("🎨 美術部：⚠️ 執行異常，主管已介入排查並排入重試")
             else:
                 missing_imgs = inspect_art()
                 if not missing_imgs:
                     art_pending = False
-                    last_art_error = ""
+                    last_art_summary = ""
                     dept_status["美術設計部"] = "✅ 全數場景插圖皆已繪製到齊"
                     round_notes.append("🎨 美術部：✅ 全數場景插圖皆已完工")
                 else:
                     raw_art_err = f"尚缺 {len(missing_imgs)} 個場景插圖（{', '.join(missing_imgs)}），免費生圖 API 逾時或限流"
                     dept_status["美術設計部"] = f"⚠️ 尚缺 {len(missing_imgs)} 張插圖，補畫中"
-                    last_art_error = raw_art_err
+                    last_art_summary = raw_art_err
                     round_notes.append(f"🎨 美術部：⚠️ 尚缺 {len(missing_imgs)} 張圖，主管督促退回補畫")
 
         # 3. 檢查是否全數完工
@@ -252,12 +268,12 @@ def main():
         headline = f"⚠️ **【AI 主管工作狀況總報告：部分項目達督導上限】Issue #{ISSUE_NUMBER}**"
         unresolved = []
         if dev_pending:
-            unresolved.append(f"- **程式／偵錯線未解原因**：\n{last_dev_error}")
+            unresolved.append(f"- **程式／偵錯線**：{last_dev_summary}")
         if art_pending:
-            unresolved.append(f"- **美術線未解原因**：\n{last_art_error}")
+            unresolved.append(f"- **美術線**：{last_art_summary}")
         next_step_note = (
-            "### 🚨 仍待解決問題說明\n" + "\n".join(unresolved) +
-            "\n\n👉 **下一步**：若已有部分檔案產生變動，系統仍會打包 PR 供董事長審閱；若無檔案異動則不會建立空白 PR，您可直接依上述原因指示調整。"
+            "### 🚨 仍待解決摘要\n" + "\n".join(unresolved) +
+            "\n👉 **下一步**：若已有檔案變動將自動打包 PR 供審閱；若無檔案變動則不建立空白 PR。"
         )
 
     full_report = (
@@ -267,7 +283,6 @@ def main():
         f"{next_step_note}"
     )
 
-    # 完整報告寫入 GitHub Issue 留言（不受字數截斷），同步推播摘要至 Discord
     post_issue_comment(full_report)
     notify_discord(full_report)
 
