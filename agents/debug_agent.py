@@ -37,14 +37,15 @@ def check_security_rules() -> list[str]:
         if not os.path.exists(path):
             continue
         with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
-        if path in ("engine.js", "index.html"):
-            for pattern, desc in FORBIDDEN_JS_PATTERNS:
-                if re.search(pattern, content):
-                    errors.append(f"[{path}] {desc}")
-        for pattern, desc in SECRET_PATTERNS:
-            if re.search(pattern, content):
-                errors.append(f"[{path}] {desc}")
+            lines = f.read().splitlines()
+        for lineno, line in enumerate(lines, start=1):
+            if path in ("engine.js", "index.html"):
+                for pattern, desc in FORBIDDEN_JS_PATTERNS:
+                    if re.search(pattern, line):
+                        errors.append(f"[{path} 第 {lineno} 行] {desc}（原始碼：{line.strip()[:80]}）")
+            for pattern, desc in SECRET_PATTERNS:
+                if re.search(pattern, line):
+                    errors.append(f"[{path} 第 {lineno} 行] {desc}")
     return errors
 
 
@@ -96,7 +97,6 @@ def check_ai_logic() -> list[str]:
 
 def main():
     all_bugs = check_security_rules() + check_js_syntax() + check_dom_alignment()
-    # 若資安、語法與 DOM 靜態檢查已通過，再交給 AI 做深度邏輯審查
     if not all_bugs:
         all_bugs.extend(check_ai_logic())
 
