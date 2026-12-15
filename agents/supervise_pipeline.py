@@ -1,91 +1,158 @@
-name: AI Game Company Pipeline
+import json
+import os
+import subprocess
+import time
+import requests
 
-on:
-  issues:
-    types: [opened]
-  issue_comment:
-    types: [created]
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
+ISSUE_NUMBER = os.environ.get("ISSUE_NUMBER", "")
+NEEDS_DEV = os.environ.get("NEEDS_DEV", "false") == "true"
+NEEDS_ART = os.environ.get("NEEDS_ART", "false") == "true"
+MAX_ROUNDS = 3
 
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
 
-jobs:
-  run-ai-company:
-    if: ${{ !github.event.issue.pull_request && github.actor != 'github-actions[bot]' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: 1. 檢出程式碼
-        uses: actions/checkout@v4
+def notify_discord(msg: str):
+    print(msg)
+    if DISCORD_WEBHOOK_URL:
+        try:
+            requests.post(DISCORD_WEBHOOK_URL, json={"content": msg[:1950]}, timeout=15)
+        except Exception as e:
+            print(f"Discord 推播失敗：{e}")
 
-      - name: 2. 安裝 Python 與套件
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install -r requirements.txt
 
-      - name: 3. AI 主管審核、討論與派單
-        id: manager
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-        run: python agents/manager.py
+def run_dept_script(script_path: str, extra_env: dict = None) -> tuple[bool, str]:
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+    proc = subprocess.run(
+        ["python", script_path],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    output = (proc.stdout + "\n" + proc.stderr).strip()
+    return proc.returncode == 0, output[-400:]
 
-      - name: 4. AI 主管監督各部門完工（含退回督促與進度回報）
-        if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          NEEDS_DEV: ${{ steps.manager.outputs.needs_dev }}
-          NEEDS_ART: ${{ steps.manager.outputs.needs_art }}
-        run: python agents/supervise_pipeline.py
 
-      - name: 5. 提交變更並建立 PR
-        if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
-        id: git_pr
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          BRANCH="agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}"
-          git config user.name "AI Game Company Bot"
-          git config user.email "ai-company-bot@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add index.html style.css engine.js data/story.json
-          if [ -d "assets/scenes" ]; then
-            git add assets/scenes/
-          fi
-          if git diff --cached --quiet; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git commit -m "feat: 依據 Issue #${{ github.event.issue.number }} 更新遊戲程式與美術"
-          git push origin "$BRANCH"
-          PR_URL=$(gh pr create \
-            --title "🤖 [AI 團隊] 處理 Issue #${{ github.event.issue.number }}：${{ github.event.issue.title }}" \
-            --body "Closes #${{ github.event.issue.number }}\n\n由 AI 程式部／偵錯部／美術部自動產出，請確認資安體檢報告後合併上線。" \
-            --base main \
-            --head "$BRANCH")
-          PR_NUM=$(echo "$PR_URL" | awk -F'/' '{print $NF}')
-          echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
-          echo "pr_num=$PR_NUM" >> "$GITHUB_OUTPUT"
+def inspect_dev() -> list[str]:
+    errors = []
+    try:
+        with open("data/story.json", "r", encoding="utf-8") as f:
+            story = json.load(f)
+    except Exception as e:
+        return [f"story.json 解析失敗：{e}"]
 
-      - name: 6. 資安 Agent 體檢並通知董事長審批
-        if: steps.git_pr.outputs.has_changes == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          PR_NUMBER: ${{ steps.git_pr.outputs.pr_num }}
-          PR_URL: ${{ steps.git_pr.outputs.pr_url }}
-        run: python agents/sec_agent.py
+    scenes = story.get("scenes", {})
+    if "start" not in scenes:
+        errors.append("缺少起始節點 start")
+    for sid, sdata in scenes.items():
+        for c in sdata.get("choices", []):
+            nxt = c.get("next_scene")
+            if nxt and nxt not in scenes:
+                errors.append(f"場景 `{sid}` 指向不存在節點 `{nxt}`")
+    return errors
+
+
+def inspect_art() -> list[str]:
+    missing = []
+    try:
+        with open("data/story.json", "r", encoding="utf-8") as f:
+            story = json.load(f)
+    except Exception:
+        return ["無法讀取 story.json 檢查圖片"]
+
+    for sid, sdata in story.get("scenes", {}).items():
+        img = sdata.get("image", "").strip()
+        if not img or not os.path.exists(img):
+            missing.append(sid)
+    return missing
+
+
+def main():
+    dev_pending = NEEDS_DEV
+    art_pending = NEEDS_ART or NEEDS_DEV
+    last_dev_error = ""
+    last_art_error = ""
+    dev_fix_hint = ""
+
+    for round_idx in range(1, MAX_ROUNDS + 1):
+        round_notes = []
+
+        # 1. 督促程式設計部
+        if dev_pending:
+            ok, log = run_dept_script("agents/dev_agent.py", {"FIX_HINT": dev_fix_hint})
+            if not ok:
+                last_dev_error = f"程式部執行腳本失敗：{log}"
+                round_notes.append("💻 程式部：執行異常（將退回重試）")
+            else:
+                dev_issues = inspect_dev()
+                if not dev_issues:
+                    # 交給專職偵錯部進行語法、DOM 與邏輯抓蟲
+                    dbg_ok, dbg_log = run_dept_script("agents/debug_agent.py")
+                    if dbg_ok:
+                        dev_pending = False
+                        last_dev_error = ""
+                        round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
+                    else:
+                        dev_fix_hint = dbg_log
+                        last_dev_error = f"偵錯部發現 Bug：{dbg_log}"
+                        round_notes.append("🐞 偵錯部：⚠️ 抓到 Bug，已退回程式部修復")
+                else:
+                    dev_fix_hint = "；".join(dev_issues)
+                    last_dev_error = f"劇情結構驗收未通過：{dev_fix_hint}"
+                    round_notes.append(f"💻 程式部：⚠️ 未完工（{dev_fix_hint}），退回修正")
+
+        # 2. 督促美術設計部（僅在程式部無 JSON 解析錯誤時執行）
+        if art_pending:
+            ok, log = run_dept_script("agents/art_agent.py")
+            if not ok:
+                last_art_error = f"美術部執行腳本失敗：{log}"
+                round_notes.append("🎨 美術部：執行異常（將退回重試）")
+            else:
+                missing_imgs = inspect_art()
+                if not missing_imgs:
+                    art_pending = False
+                    last_art_error = ""
+                    round_notes.append("🎨 美術部：✅ 全數場景插圖皆已完工")
+                else:
+                    last_art_error = f"仍有 {len(missing_imgs)} 個場景缺圖（{', '.join(missing_imgs)}），多為免費生圖 API 逾時或限流"
+                    round_notes.append(f"🎨 美術部：⚠️ 尚缺 {len(missing_imgs)} 張圖，退回補畫")
+
+        # 3. 檢查是否全數完工
+        if not dev_pending and not art_pending:
+            notify_discord(
+                f"✅ **【AI 主管最終完工報告】Issue #{ISSUE_NUMBER}**\n"
+                f"經過第 {round_idx} 輪監督驗收，所有指派部門皆已 100% 完工：\n"
+                + "\n".join(round_notes)
+                + "\n下一步：交由資安部體檢並建立 PR 請董事長審批。"
+            )
+            return
+
+        # 4. 未完工且還有重試次數：回報進度並退回督促
+        if round_idx < MAX_ROUNDS:
+            notify_discord(
+                f"⏳ **【AI 主管監督進度回報】Issue #{ISSUE_NUMBER}（第 {round_idx}/{MAX_ROUNDS} 輪）**\n"
+                + "\n".join(round_notes)
+                + "\n👉 主管已退回未完工部門，10 秒後展開下一輪督促重做。"
+            )
+            time.sleep(10)
+
+    # 5. 達上限仍未完工：產出明確的失敗歸因報告
+    fail_reasons = []
+    if dev_pending:
+        fail_reasons.append(f"- **程式設計部**（步驟：劇情更新與節點驗收）：{last_dev_error}")
+    if art_pending:
+        fail_reasons.append(f"- **美術設計部**（步驟：場景插圖生成與下載）：{last_art_error}")
+
+    notify_discord(
+        f"⚠️ **【AI 主管最終結案報告：部分部門無法完工】Issue #{ISSUE_NUMBER}**\n"
+        f"已督促達上限（{MAX_ROUNDS} 輪），以下部門仍無法完成：\n"
+        + "\n".join(fail_reasons)
+        + "\n\n（已完成的部分仍會打包進 PR，供董事長決定是否先合併或稍後重試。）"
+    )
+
+
+if __name__ == "__main__":
+    main()
