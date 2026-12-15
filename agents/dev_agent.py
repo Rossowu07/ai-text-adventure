@@ -36,14 +36,27 @@ SINGLE_FILE_PROMPT = """
 
 嚴格規則：
 1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML、outerHTML、eval()、document.write()、insertAdjacentHTML()（包含任何註解或舊程式碼中都必須徹底刪除），一律改用 textContent、document.createElement 與明確的 if/switch 邏輯。
-2. 劇情規範：若目標為 data/story.json，必須輸出完整且合法的 JSON，所有 next_scene 皆須對應到 scenes 中存在的節點，不可省略任何括號或截斷。
+2. 劇情結構硬性規範：若目標為 data/story.json，最外層必須是 JSON 物件（dict），且必須包含 "scenes" 物件（例如 {{"scenes": {{"start": {{"title": "場景標題", "text": "劇情描述", "image": "assets/scenes/start.jpg", "choices": [{{"text": "選項文字", "next_scene": "next_id"}}]}}}}}}），嚴禁輸出最外層為陣列 [...] 的格式；所有 next_scene 皆須對應到 scenes 中存在的節點。
 3. DOM 對齊規範：engine.js 中使用 getElementById() 抓取的每一個 id，都必須在 index.html 中真實存在。
 4. 輸出格式：請直接輸出「{target_file}」的純原始碼內容，不要加上任何解釋文字或 Markdown 標記。
 """
 
 JSON_REPAIR_PROMPT = """
-你是 JSON 語法修復專家。以下 data/story.json 內容在生成時發生語法錯誤或尾端截斷。
-請補齊所有未閉合的引號、陣列與大括號，確保每個場景節點結構完整且所有 next_scene 皆指向有效節點，並直接輸出合法的完整 JSON。
+你是 JSON 結構與語法修復專家。以下 data/story.json 內容在生成時發生語法截斷或結構錯誤（例如最外層被誤寫為陣列 list 而非物件 dict）。
+請將其修復並轉換為合法且完整的標準格式：
+{
+  "scenes": {
+    "start": {
+      "title": "標題",
+      "text": "內容",
+      "image": "assets/scenes/start.jpg",
+      "choices": [
+        {"text": "選項", "next_scene": "目標節點id"}
+      ]
+    }
+  }
+}
+確保所有未閉合括號完整、保留原有劇情節點且所有 next_scene 皆指向有效節點，直接輸出合法的完整 JSON。
 """
 
 
@@ -66,6 +79,17 @@ def find_forbidden_lines(content: str) -> list[str]:
             if pattern.search(line):
                 hits.append(f"第 {lineno} 行（{label}）：{line.strip()[:100]}")
     return hits
+
+
+def validate_story_schema(data) -> str:
+    if not isinstance(data, dict):
+        return f"最外層必須為 JSON 物件（dict），不能是 {type(data).__name__}"
+    scenes = data.get("scenes")
+    if not isinstance(scenes, dict) or not scenes:
+        return "缺少有效的 'scenes' 物件字典"
+    if "start" not in scenes:
+        return "'scenes' 物件中缺少起始節點 'start'"
+    return ""
 
 
 def load_current_files() -> str:
@@ -134,19 +158,26 @@ def main():
             if remaining:
                 raise RuntimeError(f"{path} 經 3 次自檢重寫仍含資安違規：{'; '.join(remaining)}")
 
+        # 若為 JSON 檔，同時驗證語法合法性與 {"scenes": {...}} 結構規範
         if path.endswith(".json"):
             try:
                 parsed = json.loads(content)
-            except json.JSONDecodeError as je:
-                print(f"[DEV] {path} JSON 語法異常（{je}），啟動自我修復...")
+                schema_err = validate_story_schema(parsed)
+                if schema_err:
+                    raise ValueError(schema_err)
+            except Exception as je:
+                print(f"[DEV] {path} 驗證異常（{je}），啟動結構與語法自動修復...")
                 repaired = strip_code_fences(
                     call_gemini(
-                        contents=f"錯誤訊息：{je}\n\n待修復內容：\n{content}",
+                        contents=f"錯誤原因：{je}\n\n待修復內容：\n{content}",
                         system_instruction=JSON_REPAIR_PROMPT,
                         json_mode=True,
                     )
                 )
                 parsed = json.loads(repaired)
+                schema_err = validate_story_schema(parsed)
+                if schema_err:
+                    raise RuntimeError(f"{path} 經自動修復後仍不符合結構規範：{schema_err}")
             content = json.dumps(parsed, ensure_ascii=False, indent=2)
 
         with open(path, "w", encoding="utf-8") as f:
