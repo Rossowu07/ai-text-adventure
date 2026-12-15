@@ -16,6 +16,37 @@ SYSTEM_PROMPT = """
 注意：僅回報「明確的程式或邏輯錯誤」，不要針對美觀或個人喜好判定不通過。
 """
 
+FORBIDDEN_JS_PATTERNS = [
+    (r"\.innerHTML\s*=", "資安違規：禁止使用 innerHTML 賦值，請改用 textContent 或 DOM API"),
+    (r"\.outerHTML\s*=", "資安違規：禁止使用 outerHTML 賦值"),
+    (r"\beval\s*\(", "資安違規：禁止使用 eval() 動態執行程式碼（連註解也請移除此字眼）"),
+    (r"\bdocument\.write\s*\(", "資安違規：禁止使用 document.write()（連註解也請移除此字眼）"),
+    (r"\.insertAdjacentHTML\s*\(", "資安違規：禁止使用 insertAdjacentHTML()"),
+]
+
+SECRET_PATTERNS = [
+    (r"AIzaSy[0-9A-Za-z_-]{30,}", "資安違規：疑似硬編碼 Google / Gemini API Key"),
+    (r"ghp_[0-9A-Za-z]{30,}", "資安違規：疑似硬編碼 GitHub Token"),
+    (r"github_pat_[0-9A-Za-z_]{30,}", "資安違規：疑似硬編碼 GitHub Token"),
+]
+
+
+def check_security_rules() -> list[str]:
+    errors = []
+    for path in ["index.html", "style.css", "engine.js", "data/story.json"]:
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+        if path in ("engine.js", "index.html"):
+            for pattern, desc in FORBIDDEN_JS_PATTERNS:
+                if re.search(pattern, content):
+                    errors.append(f"[{path}] {desc}")
+        for pattern, desc in SECRET_PATTERNS:
+            if re.search(pattern, content):
+                errors.append(f"[{path}] {desc}")
+    return errors
+
 
 def check_js_syntax() -> list[str]:
     if not os.path.exists("engine.js"):
@@ -64,8 +95,8 @@ def check_ai_logic() -> list[str]:
 
 
 def main():
-    all_bugs = check_js_syntax() + check_dom_alignment()
-    # 若靜態檢查已通過，再交給 AI 做深度邏輯審查
+    all_bugs = check_security_rules() + check_js_syntax() + check_dom_alignment()
+    # 若資安、語法與 DOM 靜態檢查已通過，再交給 AI 做深度邏輯審查
     if not all_bugs:
         all_bugs.extend(check_ai_logic())
 
@@ -73,7 +104,7 @@ def main():
         print("DEBUG_FAILED: " + " || ".join(all_bugs))
         raise SystemExit(1)
 
-    print("DEBUG_PASSED: 所有語法、DOM 對齊與遊戲邏輯檢查皆通過。")
+    print("DEBUG_PASSED: 所有資安規則、語法、DOM 對齊與遊戲邏輯檢查皆通過。")
 
 
 if __name__ == "__main__":
