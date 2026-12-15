@@ -1,11 +1,8 @@
 import json
 import os
-import time
 import requests
-from google import genai
-from google.genai import types
+from llm_client import call_gemini
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]
 GITHUB_REPO = os.environ["GITHUB_REPO"]
 EVENT_NAME = os.environ.get("EVENT_NAME", "issues")
@@ -14,9 +11,6 @@ ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
 ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 COMMENT_BODY = os.environ.get("COMMENT_BODY", "")
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
-
-client = genai.Client(api_key=GEMINI_API_KEY)
-MODEL_NAME = "gemini-3.5-flash-lite"
 
 DISPATCH_PROMPT = """
 你是武俠文字冒險網頁遊戲公司的「AI 主管」。
@@ -80,29 +74,6 @@ def fetch_discussion_history() -> str:
     return "\n\n".join(lines)
 
 
-def call_gemini_with_retry(contents: str, system_instruction: str, json_mode: bool = False) -> str:
-    config_kwargs = {"system_instruction": system_instruction}
-    if json_mode:
-        config_kwargs["response_mime_type"] = "application/json"
-
-    for attempt in range(1, 5):
-        try:
-            resp = client.models.generate_content(
-                model=MODEL_NAME,
-                contents=contents,
-                config=types.GenerateContentConfig(**config_kwargs),
-            )
-            return resp.text
-        except Exception as e:
-            err_str = str(e)
-            if any(code in err_str for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")) and attempt < 4:
-                wait_sec = attempt * 10  # 10s, 20s, 30s
-                print(f"[重試 {attempt}/3] Gemini 伺服器忙碌（{err_str[:80]}），{wait_sec} 秒後重試...")
-                time.sleep(wait_sec)
-            else:
-                raise
-
-
 def set_outputs(needs_dev: bool, needs_art: bool, final_spec: str = ""):
     github_output = os.environ.get("GITHUB_OUTPUT")
     if github_output:
@@ -117,21 +88,23 @@ def set_outputs(needs_dev: bool, needs_art: bool, final_spec: str = ""):
 
 
 def main():
-    # 只要留言或內文出現 /開工 才派單；否則所有新單與留言一律先討論
     is_start_command = ("/開工" in COMMENT_BODY) or ("/開工" in ISSUE_BODY)
 
     # 情況 A：尚未下達 /開工 -> 一律進入「董事長會議室」討論模式（不派工）
     if not is_start_command:
         history = fetch_discussion_history()
-        reply = call_gemini_with_retry(history, DISCUSS_PROMPT, json_mode=False)
+        reply = call_gemini(history, system_instruction=DISCUSS_PROMPT, json_mode=False)
         post_issue_comment(f"### 💬 AI 主管討論回覆\n\n{reply.strip()}")
-        notify_discord(f"💬 **AI 主管已回覆討論**（Issue #{ISSUE_NUMBER}：{ISSUE_TITLE}）\n請至 GitHub Issue 查看並繼續回覆，定案後留言 `/開工` 即可啟動團隊。")
+        notify_discord(
+            f"💬 **AI 主管已回覆討論**（Issue #{ISSUE_NUMBER}：{ISSUE_TITLE}）\n"
+            f"請至 GitHub Issue 查看並繼續回覆，定案後留言 `/開工` 即可啟動團隊。"
+        )
         set_outputs(False, False)
         return
 
     # 情況 B：收到 /開工 -> 正式派單開工
     source_text = fetch_discussion_history()
-    raw_json = call_gemini_with_retry(source_text, DISPATCH_PROMPT, json_mode=True)
+    raw_json = call_gemini(source_text, system_instruction=DISPATCH_PROMPT, json_mode=True)
     decision = json.loads(raw_json)
     depts = decision.get("departments", [])
     plan = decision.get("plan", "")
@@ -145,12 +118,20 @@ def main():
             timeout=15,
         )
 
-    comment = f"### 👔 AI 主管派單通知\n- **指派部門**：`{', '.join(depts)}`\n- **需求摘要**：{summary}\n- **定案執行規格**：{plan}"
+    comment = (
+        f"### 👔 AI 主管派單通知\n"
+        f"- **指派部門**：`{', '.join(depts)}`\n"
+        f"- **需求摘要**：{summary}\n"
+        f"- **定案執行規格**：{plan}"
+    )
     post_issue_comment(comment)
 
     final_spec = f"【主管定案規格】{plan}\n\n【原始對話／需求】\n{source_text}"
     set_outputs("dept:dev" in depts, "dept:art" in depts, final_spec)
-    notify_discord(f"👔 **AI 主管已正式派單開工**（Issue #{ISSUE_NUMBER}）\n需求：{summary}\n已派發給：`{', '.join(depts)}`")
+    notify_discord(
+        f"👔 **AI 主管已正式派單開工**（Issue #{ISSUE_NUMBER}）\n"
+        f"需求：{summary}\n已派發給：`{', '.join(depts)}`"
+    )
 
 
 if __name__ == "__main__":
