@@ -69,13 +69,13 @@ function renderImage(imagePath) {
 function renderGameOver() {
   updateStatusUI();
   renderImage(null);
-  elTitle.textContent = "你倒在了深淵之中";
-  elText.textContent = "生命值歸零，你的意識逐漸被地牢的黑暗吞噬……";
+  elTitle.textContent = "你倒在一片血泊之中";
+  elText.textContent = " 氣血耗盡，你的身影在無盡夜雨裡逐漸隱去……";
   elChoices.replaceChildren();
 
   const retryBtn = document.createElement("button");
   retryBtn.className = "choice-btn";
-  retryBtn.textContent = "重新挑戰地牢";
+  retryBtn.textContent = "再戰江湖";
   retryBtn.addEventListener("click", restartGame);
   elChoices.appendChild(retryBtn);
 }
@@ -86,11 +86,11 @@ function applyChoiceEffects(choice) {
   if (choice.effects) {
     if (typeof choice.effects.hp === "number") {
       playerState.hp += choice.effects.hp;
-      logs.push(`生命 ${choice.effects.hp > 0 ? "+" : ""}${choice.effects.hp}`);
+      logs.push(`氣血 ${choice.effects.hp > 0 ? "+" : ""}${choice.effects.hp}`);
     }
     if (typeof choice.effects.stamina === "number") {
       playerState.stamina += choice.effects.stamina;
-      logs.push(`體力 ${choice.effects.stamina > 0 ? "+" : ""}${choice.effects.stamina}`);
+      logs.push(`內力 ${choice.effects.stamina > 0 ? "+" : ""}${choice.effects.stamina}`);
     }
     if (choice.effects.add_item && !playerState.inventory.includes(choice.effects.add_item)) {
       playerState.inventory.push(choice.effects.add_item);
@@ -132,7 +132,7 @@ function renderScene(sceneId) {
   if (scene.is_ending) {
     const restartBtn = document.createElement("button");
     restartBtn.className = "choice-btn";
-    restartBtn.textContent = "再次展開冒險";
+    restartBtn.textContent = "再闖江湖";
     restartBtn.addEventListener("click", restartGame);
     elChoices.appendChild(restartBtn);
     return;
@@ -150,7 +150,7 @@ function renderScene(sceneId) {
       btn.textContent = `${choice.label}（需要道具：${choice.require_item}）`;
       btn.disabled = true;
     } else if (lowStamina) {
-      btn.textContent = `${choice.label}（體力不足）`;
+      btn.textContent = `${choice.label}（內力不足）`;
       btn.disabled = true;
     } else {
       btn.textContent = choice.label;
