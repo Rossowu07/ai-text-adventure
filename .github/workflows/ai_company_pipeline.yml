@@ -56,7 +56,7 @@ jobs:
           git config user.name "AI Game Company Bot"
           git config user.email "ai-company-bot@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add data/story.json
+          git add index.html style.css engine.js data/story.json
           if [ -d "assets/scenes" ]; then
             git add assets/scenes/
           fi
