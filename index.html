@@ -3,45 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>殘月江湖｜武俠文字動作冒險</title>
+  <title>殘月江湖｜成語武道副本破陣</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="game-container">
-    <header class="status-bar" aria-label="角色狀態">
-      <div class="stat">
-        <span class="stat-label">氣血</span>
-        <span id="stat-hp" class="stat-value hp">100</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">內力</span>
-        <span id="stat-sp" class="stat-value sp">50</span>
-      </div>
-      <div class="stat inventory-box">
-        <span class="stat-label">行囊</span>
-        <span id="stat-inventory" class="stat-value">無</span>
+  <main id="game-wrapper" class="game-container">
+    <!-- 副本頂部進度條與時間狀態 -->
+    <header class="dungeon-header" aria-label="副本進度與時限">
+      <div class="progress-section">
+        <div class="progress-label-wrap">
+          <span id="dungeon-stage-title" class="stage-title">第 1 / 10 關：巡山暗哨</span>
+          <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
+        </div>
+        <div class="progress-track">
+          <div id="dungeon-progress-bar" class="progress-fill" style="width: 10%;"></div>
+        </div>
       </div>
     </header>
 
-    <section class="scene-visual">
-      <img id="scene-image" alt="場景插圖" class="hidden" />
-      <div id="image-placeholder" class="image-placeholder">
-        [ 等待美術 Agent 繪製場景插圖 ]
+    <!-- 雙方對決與內息血條 -->
+    <section class="combatant-panel" aria-label="雙方狀態">
+      <div class="combatant-card player-card">
+        <div class="combatant-meta">
+          <span class="unit-name">俠客（我方）</span>
+          <span class="unit-val" id="player-hp-text">100 / 100</span>
+        </div>
+        <div class="gauge-bar hp-bar"><div id="player-hp-bar" class="gauge-fill hp-fill" style="width: 100%;"></div></div>
+        <div class="gauge-sub-row">
+          <span class="gauge-sub-label">內息紊亂（走火入魔）：</span>
+          <span id="corrupt-val" class="gauge-sub-val">0%</span>
+        </div>
+        <div class="gauge-bar corrupt-bar"><div id="corrupt-fill" class="gauge-fill corrupt-fill" style="width: 0%;"></div></div>
+      </div>
+
+      <div class="combat-versus">
+        <span class="vs-badge">VS</span>
+        <span id="combo-badge" class="combo-badge hidden">0 連擊</span>
+      </div>
+
+      <div class="combatant-card enemy-card">
+        <div class="combatant-meta">
+          <span id="enemy-name" class="unit-name enemy-name-text">血影堂小卒</span>
+          <span class="unit-val" id="enemy-hp-text">150 / 150</span>
+        </div>
+        <div class="gauge-bar hp-bar"><div id="enemy-hp-bar" class="gauge-fill enemy-hp-fill" style="width: 100%;"></div></div>
+        <div class="gauge-sub-row">
+          <span class="gauge-sub-label">敵方氣勢：</span>
+          <span id="enemy-status" class="gauge-sub-val enemy-title">普通伏擊者</span>
+        </div>
       </div>
     </section>
 
-    <section class="story-panel">
-      <h1 id="scene-title">載入中...</h1>
-      <p id="scene-text">正在讀取地牢檔案...</p>
-      <div id="action-log" class="action-log hidden"></div>
+    <!-- 場景與敵人立繪 -->
+    <section class="scene-visual">
+      <img id="scene-image" alt="戰鬥場景插圖" class="hidden" />
+      <div id="image-placeholder" class="image-placeholder">
+        [ 戰場立繪：血影堂前哨・暗雲蔽月 ]
+      </div>
     </section>
 
-    <section id="choices-container" class="choices-container" aria-label="行動選項">
-      <!-- 由 engine.js 動態生成按鈕 -->
+    <!-- 戰況戰報與成語招式提示 -->
+    <section class="story-panel">
+      <div class="combat-prompt-bar">
+        <span class="prompt-tag">當前選字：</span>
+        <span id="selected-chars-display" class="selected-chars">（點擊下方 8×5 方陣選取四字成語出招）</span>
+        <button id="btn-clear-selection" class="btn-subtle hidden">重選</button>
+      </div>
+      <div id="action-log" class="action-log">凝神聚氣，在 8×5 奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
     </section>
+
+    <!-- 8x5 奇門文字方陣 -->
+    <section class="matrix-container" aria-label="8乘5文字方陣">
+      <div id="matrix-grid" class="matrix-grid"></div>
+    </section>
+
+    <!-- 互動彈跳層（三選一獎勵／江湖奇遇／結算） -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div class="modal-content">
+        <h2 id="modal-title" class="modal-title"></h2>
+        <p id="modal-desc" class="modal-desc"></p>
+        <div id="modal-options" class="modal-options"></div>
+      </div>
+    </div>
   </main>
 
   <script src="engine.js"></script>
 </body>
 </html>
-
