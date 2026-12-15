@@ -52,10 +52,11 @@ def get_available_models() -> list[str]:
 def call_gemini(contents: str, system_instruction: str = "", json_mode: bool = False) -> str:
     """
     全公司統一 Gemini 呼叫介面：
-    - 遇 404 / 429：立即切換下一個可用模型（不浪費重試時間）
+    - 預設開啟 max_output_tokens=65536 防止長程式碼底部截斷
+    - 遇 404 / 429：立即切換下一個可用模型
     - 遇 503 / 暫時過載：指數退避重試後自動切換備援模型
     """
-    config_kwargs = {}
+    config_kwargs = {"max_output_tokens": 65536}
     if system_instruction:
         config_kwargs["system_instruction"] = system_instruction
     if json_mode:
@@ -78,6 +79,9 @@ def call_gemini(contents: str, system_instruction: str = "", json_mode: bool = F
             except Exception as e:
                 last_error = e
                 err_str = str(e)
+                if "max_output_tokens" in err_str and "400" in err_str:
+                    config_kwargs.pop("max_output_tokens", None)
+                    continue
                 if any(k in err_str for k in ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED")):
                     print(f"[LLM] {model_name} 觸發 404/429，立即切換備援模型...")
                     break
