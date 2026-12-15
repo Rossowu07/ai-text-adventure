@@ -3,83 +3,129 @@ import os
 import re
 import requests
 
-GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]
-GITHUB_REPO = os.environ["GITHUB_REPO"]
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "")
+DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 PR_NUMBER = os.environ.get("PR_NUMBER", "")
 PR_URL = os.environ.get("PR_URL", "")
-DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 
-DANGEROUS_PATTERNS = [
-    (r"\.innerHTML\s*=", "偵測到不安全的 innerHTML 寫法（XSS 風險）"),
-    (r"\beval\s*\(", "偵測到危險的 eval() 呼叫"),
-    (r"document\.write\s*\(", "偵測到不安全的 document.write()"),
-    (r"AIza[0-9A-Za-z\-_]{35}", "疑似外洩 Google API 金鑰")
+TARGET_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
+
+FORBIDDEN_JS_PATTERNS = [
+    (r"\.innerHTML\s*=", "禁止使用 innerHTML 賦值（防範 XSS 注入）"),
+    (r"\.outerHTML\s*=", "禁止使用 outerHTML 賦值（防範 XSS 注入）"),
+    (r"\beval\s*\(", "禁止使用 eval() 動態執行程式碼"),
+    (r"\bdocument\.write\s*\(", "禁止使用 document.write()"),
+    (r"\.insertAdjacentHTML\s*\(", "禁止使用 insertAdjacentHTML()"),
 ]
 
-def check_code_security():
-    issues = []
-    for filename in ["index.html", "engine.js"]:
-        if not os.path.exists(filename):
-            continue
-        with open(filename, "r", encoding="utf-8") as f:
-            content = f.read()
-        for pattern, msg in DANGEROUS_PATTERNS:
-            if re.search(pattern, content):
-                issues.append(f"❌ `{filename}`：{msg}")
-    return issues
+SECRET_PATTERNS = [
+    (r"AIzaSy[0-9A-Za-z_-]{30,}", "疑似外洩 Google / Gemini API Key"),
+    (r"ghp_[0-9A-Za-z]{30,}", "疑似外洩 GitHub Personal Access Token"),
+    (r"github_pat_[0-9A-Za-z_]{30,}", "疑似外洩 GitHub Fine-grained Token"),
+    (r"https://discord\.com/api/webhooks/\d+/[0-9A-Za-z_-]+", "疑似硬編碼 Discord Webhook URL"),
+]
 
-def check_story_integrity():
-    issues = []
+
+def post_pr_comment(body: str):
+    if not (GITHUB_TOKEN and GITHUB_REPO and PR_NUMBER):
+        return
     try:
-        with open("data/story.json", "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception as e:
-        return [f"❌ `data/story.json` 格式錯誤：{e}"]
-
-    scenes = data.get("scenes", {})
-    if "start" not in scenes:
-        issues.append("❌ `data/story.json` 缺少起始節點 `start`")
-
-    for scene_id, scene in scenes.items():
-        for choice in scene.get("choices", []):
-            target = choice.get("next_scene")
-            if target and target not in scenes:
-                issues.append(f"❌ 場景 `{scene_id}` 的選項指向不存在的節點 `{target}`（死路風險）")
-
-    return issues
-
-def main():
-    findings = check_code_security() + check_story_integrity()
-    passed = len(findings) == 0
-
-    if passed:
-        report = "### 🛡️ 資安與品質 Agent 體檢報告：✅ 通過\n- XSS / 惡意腳本掃描：通過\n- 金鑰外洩檢查：通過\n- 劇情節點連通性檢查：通過（無死路）"
-        discord_status = "✅ **體檢通過，請董事長核准上線**"
-    else:
-        detail = "\n".join(findings)
-        report = f"### 🛡️ 資安與品質 Agent 體檢報告：⚠️ 發現異常\n{detail}"
-        discord_status = "⚠️ **體檢未通過，請暫緩合併並檢查 PR**"
-
-    # 在 PR 留下體檢報告
-    if PR_NUMBER:
-        headers = {
-            "Authorization": f"Bearer {GITHUB_TOKEN}",
-            "Accept": "application/vnd.github+json"
-        }
         requests.post(
             f"https://api.github.com/repos/{GITHUB_REPO}/issues/{PR_NUMBER}/comments",
-            headers=headers,
-            json={"body": report},
-            timeout=15
+            headers={
+                "Authorization": f"Bearer {GITHUB_TOKEN}",
+                "Accept": "application/vnd.github+json",
+            },
+            json={"body": body},
+            timeout=15,
         )
+    except Exception as e:
+        print(f"[SEC] PR 留言失敗：{e}")
 
-    # 透過 Discord 通知你進行半自動審批
-    if DISCORD_WEBHOOK_URL:
-        msg = f"🔔 **【半自動審批通知】PR #{PR_NUMBER}**\n狀態：{discord_status}\n審批連結：{PR_URL}"
-        requests.post(DISCORD_WEBHOOK_URL, json={"content": msg}, timeout=15)
 
-    if not passed:
-        raise SystemExit(1)
+def notify_discord(content: str):
+    if not DISCORD_WEBHOOK_URL:
+        return
+    try:
+        requests.post(DISCORD_WEBHOOK_URL, json={"content": content[:1950]}, timeout=15)
+    except Exception as e:
+        print(f"[SEC] Discord 通知失敗：{e}")
+
+
+def run_security_audit() -> list[str]:
+    issues = []
+
+    # 1. 檢查 XSS 危險語法與敏感金鑰外洩
+    for path in TARGET_FILES:
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        if path in ("engine.js", "index.html"):
+            for pattern, desc in FORBIDDEN_JS_PATTERNS:
+                if re.search(pattern, content):
+                    issues.append(f"[{path}] {desc}")
+
+        for pattern, desc in SECRET_PATTERNS:
+            if re.search(pattern, content):
+                issues.append(f"[{path}] {desc}")
+
+    # 2. 檢查 story.json 結構與劇情節點連通性
+    if os.path.exists("data/story.json"):
+        try:
+            with open("data/story.json", "r", encoding="utf-8") as f:
+                story = json.load(f)
+            scenes = story.get("scenes", {})
+            if "start" not in scenes:
+                issues.append("[data/story.json] 缺少起始場景節點 `start`")
+            for sid, sdata in scenes.items():
+                for choice in sdata.get("choices", []):
+                    nxt = choice.get("next_scene")
+                    if nxt and nxt not in scenes:
+                        issues.append(f"[data/story.json] 場景 `{sid}` 指向不存在節點 `{nxt}`")
+        except Exception as e:
+            issues.append(f"[data/story.json] JSON 格式解析失敗：{e}")
+
+    return issues
+
+
+def main():
+    print(f"[SEC] 開始執行 PR #{PR_NUMBER} 資安與結構體檢...")
+    issues = run_security_audit()
+
+    if not issues:
+        report = (
+            f"### 🛡️ 資安體檢部審核報告（PR #{PR_NUMBER}）：✅ 通過\n"
+            f"- **XSS 與危險函式掃描**：通過（無 `innerHTML`、`eval`、`document.write`）\n"
+            f"- **敏感金鑰外洩檢查**：通過（無硬編碼 API Key 或 Webhook）\n"
+            f"- **劇情節點連通性**：通過\n\n"
+            f"👉 **請董事長檢視變更並合併上線**：{PR_URL}"
+        )
+        print(report)
+        post_pr_comment(report)
+        notify_discord(
+            f"🛡️ **【資安體檢通過】PR #{PR_NUMBER} 已備妥待審批**\n"
+            f"全部門施工與資安掃描皆已通過，請董事長檢視並決定是否合併：\n{PR_URL}"
+        )
+        return
+
+    # 發現問題時明確印出每項明細，並寫入 PR 留言與 Discord
+    detail_lines = "\n".join(f"- ❌ {item}" for item in issues)
+    report = (
+        f"### 🛡️ 資安體檢部審核報告（PR #{PR_NUMBER}）：⚠️ 發現 {len(issues)} 項問題\n"
+        f"{detail_lines}\n\n"
+        f"👉 **PR 連結**：{PR_URL}"
+    )
+    print(report)
+    post_pr_comment(report)
+    notify_discord(
+        f"⚠️ **【資安體檢攔截】PR #{PR_NUMBER} 發現 {len(issues)} 項風險，暫緩合併**\n"
+        f"{detail_lines}\n{PR_URL}"
+    )
+    raise SystemExit(1)
+
 
 if __name__ == "__main__":
     main()
