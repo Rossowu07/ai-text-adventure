@@ -1,0 +1,30 @@
+name: Manager Completion Report
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+jobs:
+  verify-and-report:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. 檢出最新 main 分支
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 2. 安裝套件
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+
+      - name: 3. AI 主管驗收各部門並統一報告
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: python agents/manager_completion.py
