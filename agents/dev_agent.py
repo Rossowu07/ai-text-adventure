@@ -34,13 +34,17 @@ def load_current_files() -> str:
     for path in ALLOWED_FILES:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as f:
-                blocks.append(f"=== {path} ===\n{f.read()}\n")
-    return "\n".join(blocks)
+                blocks.append(f"=== {path} ===\n{f.read()}")
+    return "\n\n".join(blocks)
 
 
 def main():
     current_codebase = load_current_files()
-    fix_section = f"\n【偵錯部／AI 主管退回修復清單（務必優先解決）】：\n{FIX_HINT}\n" if FIX_HINT else ""
+    fix_section = (
+        f"\n【偵錯部／AI 主管退回修復清單（務必優先解決）】：\n{FIX_HINT}\n"
+        if FIX_HINT
+        else ""
+    )
 
     prompt = (
         f"【需求標題】：{ISSUE_TITLE}\n"
@@ -50,12 +54,11 @@ def main():
     )
 
     raw_text = call_gemini(
-    contents=prompt,
-    system_instruction=SYSTEM_PROMPT,
-    json_mode=True,
-)
-result = json.loads(raw_text)
-
+        contents=prompt,
+        system_instruction=SYSTEM_PROMPT,
+        json_mode=True,
+    )
+    result = json.loads(raw_text)
     updated_files = result.get("files", {})
     written = []
 
@@ -63,16 +66,14 @@ result = json.loads(raw_text)
         if path not in ALLOWED_FILES or not isinstance(content, str):
             print(f"略過非白名單或無效檔案：{path}")
             continue
-        # 若為 JSON 檔，先驗證格式合法再寫入
         if path.endswith(".json"):
             parsed = json.loads(content)
             content = json.dumps(parsed, ensure_ascii=False, indent=2)
-
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
         written.append(path)
 
-    print(f"程式部完成改寫：{written}｜摘要：{result.get('summary', '')}")
+    print(f"程式設計部完成更新：{result.get('summary', '')}，已寫入檔案：{written}")
 
 
 if __name__ == "__main__":
