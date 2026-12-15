@@ -1,12 +1,9 @@
 import json
 import os
 import requests
-from google import genai
-from google.genai import types
+from llm_client import call_gemini
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
-client = genai.Client(api_key=GEMINI_API_KEY)
 
 SYSTEM_PROMPT = """
 你是武俠文字冒險網頁遊戲公司的「AI 主管」。
@@ -43,13 +40,12 @@ def main():
         f"【engine.js 內容】：\n{engine_code[:3000]}"
     )
 
-    resp = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=audit_input,
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-    )
-
-    report = f"☀️ **【AI 主管每日巡查與精進提案】**\n\n{resp.text.strip()}"
+    reply_text = call_gemini(
+    contents=audit_input,
+    system_instruction=SYSTEM_PROMPT,
+    json_mode=False,
+)
+report = f"☀️ **【AI 主管每日巡查與精進提案】**\n\n{reply_text.strip()}"
 
     if DISCORD_WEBHOOK_URL:
         # Discord 單則上限 2000 字，保險截斷
