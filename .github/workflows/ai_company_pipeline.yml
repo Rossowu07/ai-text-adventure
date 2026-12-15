@@ -1,0 +1,76 @@
+name: AI Game Company Pipeline
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  run-ai-company:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. 檢出程式碼
+        uses: actions/checkout@v4
+
+      - name: 2. 安裝 Python 與套件
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+
+      - name: 3. AI 主管審核與派單
+        id: manager
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python agents/manager.py
+
+      - name: 4. 程式 Agent 修改劇情與建立 PR
+        if: steps.manager.outputs.needs_dev == 'true'
+        id: dev
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          python agents/dev_agent.py
+          BRANCH="agent/issue-${{ github.event.issue.number }}"
+          git config user.name "AI Dev Agent"
+          git config user.email "ai-dev-agent@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add data/story.json
+          if git diff --cached --quiet; then
+            echo "no_changes=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "feat: 依據 Issue #${{ github.event.issue.number }} 更新武俠劇情"
+          git push origin "$BRANCH"
+          PR_URL=$(gh pr create \
+            --title "🤖 [AI 程式部] 處理 Issue #${{ github.event.issue.number }}：${{ github.event.issue.title }}" \
+            --body "Closes #${{ github.event.issue.number }}\n\n由 AI 程式設計與更新 Agent 自動產出，請等待資安 Agent 體檢後由董事長審批合併。" \
+            --base main \
+            --head "$BRANCH")
+          PR_NUM=$(echo "$PR_URL" | awk -F'/' '{print $NF}')
+          echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+          echo "pr_num=$PR_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: 5. 資安 Agent 體檢並通知董事長審批
+        if: steps.manager.outputs.needs_dev == 'true' && steps.dev.outputs.no_changes != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PR_NUMBER: ${{ steps.dev.outputs.pr_num }}
+          PR_URL: ${{ steps.dev.outputs.pr_url }}
+        run: python agents/sec_agent.py
