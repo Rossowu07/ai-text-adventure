@@ -2,11 +2,7 @@ import json
 import os
 import re
 import subprocess
-from google import genai
-from google.genai import types
-
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
-client = genai.Client(api_key=GEMINI_API_KEY)
+from llm_client import call_gemini
 
 SYSTEM_PROMPT = """
 你是武俠文字冒險網頁遊戲的「專職偵錯部（QA & Debug Agent）」。
@@ -55,15 +51,13 @@ def check_ai_logic() -> list[str]:
             with open(path, "r", encoding="utf-8") as f:
                 files_text.append(f"=== {path} ===\n{f.read()}\n")
 
-    resp = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents="\n".join(files_text),
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-        ),
-    )
-    result = json.loads(resp.text)
+    raw_text = call_gemini(
+    contents="\n".join(files_text),
+    system_instruction=SYSTEM_PROMPT,
+    json_mode=True,
+)
+result = json.loads(raw_text)
+
     if not result.get("passed", True):
         return result.get("bugs", ["AI 偵錯部回報邏輯異常"])
     return []
