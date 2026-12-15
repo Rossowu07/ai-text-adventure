@@ -89,9 +89,16 @@ def main():
             else:
                 dev_issues = inspect_dev()
                 if not dev_issues:
-                    dev_pending = False
-                    last_dev_error = ""
-                    round_notes.append("💻 程式部：✅ 已完工並通過節點驗收")
+                    # 交給專職偵錯部進行語法、DOM 與邏輯抓蟲
+                    dbg_ok, dbg_log = run_dept_script("agents/debug_agent.py")
+                    if dbg_ok:
+                        dev_pending = False
+                        last_dev_error = ""
+                        round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
+                    else:
+                        dev_fix_hint = dbg_log
+                        last_dev_error = f"偵錯部發現 Bug：{dbg_log}"
+                        round_notes.append("🐞 偵錯部：⚠️ 抓到 Bug，已退回程式部修復")
                 else:
                     dev_fix_hint = "；".join(dev_issues)
                     last_dev_error = f"劇情結構驗收未通過：{dev_fix_hint}"
