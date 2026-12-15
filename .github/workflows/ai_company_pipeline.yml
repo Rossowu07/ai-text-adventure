@@ -34,21 +34,19 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: python agents/manager.py
 
-      - name: 4. 程式 Agent 修改劇情
-        if: steps.manager.outputs.needs_dev == 'true'
+      - name: 4. AI 主管監督各部門完工（含退回督促與進度回報）
+        if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
-        run: python agents/dev_agent.py
-
-      - name: 5. 美術 Agent 補齊缺少的場景插圖
-        if: steps.manager.outputs.needs_art == 'true' || steps.manager.outputs.needs_dev == 'true'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python agents/art_agent.py
-
-      - name: 6. 提交變更並建立 PR
+          NEEDS_DEV: ${{ steps.manager.outputs.needs_dev }}
+          NEEDS_ART: ${{ steps.manager.outputs.needs_art }}
+        run: python agents/supervise_pipeline.py
+        
+      - name: 5. 提交變更並建立 PR
         if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
         id: git_pr
         env:
@@ -78,7 +76,7 @@ jobs:
           echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
           echo "pr_num=$PR_NUM" >> "$GITHUB_OUTPUT"
 
-      - name: 7. 資安 Agent 體檢並通知董事長審批
+      - name: 6. 資安 Agent 體檢並通知董事長審批
         if: steps.git_pr.outputs.has_changes == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
