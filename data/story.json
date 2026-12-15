@@ -2,7 +2,10 @@
   "initial_state": {
     "hp": 100,
     "stamina": 50,
-    "inventory": ["青鋒劍", "金創藥"]
+    "inventory": [
+      "青鋒劍",
+      "金創藥"
+    ]
   },
   "scenes": {
     "start": {
@@ -12,12 +15,16 @@
       "choices": [
         {
           "label": "運起輕功破窗而出，搶佔屋簷先機（內力 -10）",
-          "effects": { "stamina": -10 },
+          "effects": {
+            "stamina": -10
+          },
           "next_scene": "roof_ambush"
         },
         {
           "label": "屏息藏身神像後方，伺機觀察敵情（內力 -5）",
-          "effects": { "stamina": -5 },
+          "effects": {
+            "stamina": -5
+          },
           "next_scene": "statue_stealth"
         }
       ]
@@ -30,12 +37,19 @@
         {
           "label": "吞服金創藥止血，施展劍招強行破陣（氣血 +20、內力 -10）",
           "require_item": "金創藥",
-          "effects": { "hp": 20, "stamina": -10, "remove_item": "金創藥" },
+          "effects": {
+            "hp": 20,
+            "stamina": -10,
+            "remove_item": "金創藥"
+          },
           "next_scene": "bamboo_duel"
         },
         {
           "label": "硬扛一掌，以傷換傷殺出重圍（氣血 -35、內力 -15）",
-          "effects": { "hp": -35, "stamina": -15 },
+          "effects": {
+            "hp": -35,
+            "stamina": -15
+          },
           "next_scene": "bamboo_duel"
         }
       ]
@@ -47,12 +61,16 @@
       "choices": [
         {
           "label": "收下暴雨梨花針，沿密道悄悄潛往竹林（獲得暴雨梨花針）",
-          "effects": { "add_item": "暴雨梨花針" },
+          "effects": {
+            "add_item": "暴雨梨花針"
+          },
           "next_scene": "bamboo_duel"
         },
         {
           "label": "趁殺手背對之際拔劍偷襲，奪路而逃（內力 -10）",
-          "effects": { "stamina": -10 },
+          "effects": {
+            "stamina": -10
+          },
           "next_scene": "roof_ambush"
         }
       ]
@@ -65,18 +83,43 @@
         {
           "label": "甩出暴雨梨花針逼退修羅，趁隙施展輕功脫身",
           "require_item": "暴雨梨花針",
-          "effects": { "remove_item": "暴雨梨花針" },
-          "next_scene": "jianghu_dawn"
+          "effects": {
+            "remove_item": "暴雨梨花針"
+          },
+          "next_scene": "luoyang_tavern"
         },
         {
           "label": "傾盡內力正面接招，拚死一搏（氣血 -50、內力 -15）",
-          "effects": { "hp": -50, "stamina": -15 },
+          "effects": {
+            "hp": -50,
+            "stamina": -15
+          },
+          "next_scene": "luoyang_tavern"
+        }
+      ]
+    },
+    "luoyang_tavern": {
+      "title": "05｜洛陽酒樓・江湖奇遇",
+      "image": "assets/scenes/luoyang_tavern.jpg",
+      "text": "擺脫追兵後，你來到熱鬧的洛陽城。在一家古色古香的酒樓角落，幾名地痞惡霸正圍毆一名落魄的說書人，口中叫囂著索要保護費。",
+      "choices": [
+        {
+          "label": "耗費內力出手懲戒惡霸，救下說書人（內力 -15，獲得神秘玉佩）",
+          "effects": {
+            "stamina": -15,
+            "add_item": "神秘玉佩"
+          },
+          "next_scene": "jianghu_dawn"
+        },
+        {
+          "label": "多一事不如少一事，在一旁默默飲茶觀望",
+          "effects": {},
           "next_scene": "jianghu_dawn"
         }
       ]
     },
     "jianghu_dawn": {
-      "title": "05｜拂曉官道・風雲再起",
+      "title": "06｜拂曉官道・風雲再起",
       "image": "assets/scenes/jianghu_dawn.jpg",
       "text": "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開血影堂追兵，踏上通往洛陽城的官道。\n遠方酒旗飄揚，這場江湖風波，才剛剛拉開序幕……",
       "is_ending": true,
