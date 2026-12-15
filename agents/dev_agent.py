@@ -1,17 +1,13 @@
 import json
 import os
-from google import genai
-from google.genai import types
+from llm_client import call_gemini
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
 ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 FIX_HINT = os.environ.get("FIX_HINT", "").strip()
 
 # 安全白名單：只允許程式部修改這 4 個遊戲前端檔案
 ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
-
-client = genai.Client(api_key=GEMINI_API_KEY)
 
 SYSTEM_PROMPT = """
 你是武俠文字冒險網頁遊戲的「程式設計與更新 Agent」。
@@ -53,16 +49,13 @@ def main():
         f"【目前遊戲檔案內容】：\n{current_codebase}"
     )
 
-    resp = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-        ),
-    )
+    raw_text = call_gemini(
+    contents=prompt,
+    system_instruction=SYSTEM_PROMPT,
+    json_mode=True,
+)
+result = json.loads(raw_text)
 
-    result = json.loads(resp.text)
     updated_files = result.get("files", {})
     written = []
 
