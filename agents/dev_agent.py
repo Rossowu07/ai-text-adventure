@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from llm_client import call_gemini
 
 ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
@@ -7,28 +8,51 @@ ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 PLAN_SPEC = os.environ.get("PLAN_SPEC", "").strip()
 FIX_HINT = os.environ.get("FIX_HINT", "").strip()
 
-# 安全白名單：只允許程式部修改這 4 個遊戲前端檔案
 ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
 
-SYSTEM_PROMPT = """
-你是武俠文字冒險網頁遊戲的「程式設計部」。
-請嚴格依照【企劃部執行規格書】與【主管跨部門會診修復對策】，精準修改 index.html、style.css、engine.js 或 data/story.json。
+FORBIDDEN_JS_REGEX = re.compile(
+    r"\.innerHTML\s*=|\.outerHTML\s*=|\beval\s*\(|\bdocument\.write\s*\(|\.insertAdjacentHTML\s*\("
+)
 
-嚴格規則：
-1. 資安規範：engine.js 嚴禁使用 innerHTML、eval()、document.write()，一律使用 textContent 與 DOM API。
-2. 劇情規範：data/story.json 必須為合法 JSON，且所有 next_scene 皆須對應到 scenes 中存在的節點。
-3. DOM 對齊規範：engine.js 中使用 getElementById() 抓取的每一個 id，都必須在 index.html 中真實存在。
-4. 最小改動原則：只輸出「有需要修改」的檔案完整內容；不需要修改的檔案請勿放入 files 物件中。
-5. 維持繁體中文武俠江湖風格。
+PLAN_FILES_PROMPT = """
+你是武俠文字冒險網頁遊戲的「程式設計部主管」。
+請閱讀企劃規格書與修復對策，決定本次需要修改哪些前端檔案。
+僅允許從以下清單挑選：["index.html", "style.css", "engine.js", "data/story.json"]
 
-請嚴格輸出以下 JSON 格式：
+請嚴格輸出精簡 JSON（只列檔名與摘要，不要輸出程式碼）：
 {
-  "summary": "簡短說明本次依企劃規格修改了哪些檔案與功能",
-  "files": {
-    "engine.js": "修改後的完整檔案內容（僅在需要修改時填入）"
-  }
+  "summary": "一句話說明本次修改重點",
+  "files_to_update": ["engine.js", "data/story.json"]
 }
 """
+
+SINGLE_FILE_PROMPT = """
+你是武俠文字冒險網頁遊戲的「程式設計部」。
+請根據企劃規格書與修復對策，輸出修改後的「{target_file}」完整檔案內容。
+
+嚴格規則：
+1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML、outerHTML、eval()、document.write()、insertAdjacentHTML()（連註解中都不可出現這些字眼），一律使用 textContent 與標準 DOM API。
+2. 劇情規範：若目標為 data/story.json，必須輸出完整且合法的 JSON，所有 next_scene 皆須對應到 scenes 中存在的節點，不可省略任何括號或截斷。
+3. DOM 對齊規範：engine.js 中使用 getElementById() 抓取的每一個 id，都必須在 index.html 中真實存在。
+4. 輸出格式：請直接輸出「{target_file}」的純原始碼內容，不要加上任何解釋文字或前後說明。
+"""
+
+JSON_REPAIR_PROMPT = """
+你是 JSON 語法修復專家。以下 data/story.json 內容在生成時發生語法錯誤或尾端截斷。
+請補齊所有未閉合的引號、陣列與大括號，確保每個場景節點結構完整且所有 next_scene 皆指向有效節點，並直接輸出合法的完整 JSON。
+"""
+
+
+def strip_code_fences(text: str) -> str:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    return cleaned
 
 
 def load_current_files() -> str:
@@ -42,46 +66,75 @@ def load_current_files() -> str:
 
 def main():
     current_codebase = load_current_files()
-    plan_section = (
-        f"\n【企劃部《遊戲企劃執行規格書》（請優先照表施工）】：\n{PLAN_SPEC}\n"
-        if PLAN_SPEC
-        else ""
-    )
-    fix_section = (
-        f"\n【AI 主管召集跨部門探討之修復對策（務必優先解決）】：\n{FIX_HINT}\n"
-        if FIX_HINT
-        else ""
-    )
+    plan_section = f"\n【企劃部《遊戲企劃執行規格書》】：\n{PLAN_SPEC}\n" if PLAN_SPEC else ""
+    fix_section = f"\n【AI 主管跨部門會診修復對策（務必優先解決）】：\n{FIX_HINT}\n" if FIX_HINT else ""
 
-    prompt = (
+    base_context = (
         f"【需求標題】：{ISSUE_TITLE}\n"
         f"{plan_section}"
         f"{fix_section}\n"
         f"【原始背景紀錄】：\n{ISSUE_BODY}\n\n"
-        f"【目前遊戲檔案內容】：\n{current_codebase}"
+        f"【目前遊戲檔案現況】：\n{current_codebase}"
     )
 
-    raw_text = call_gemini(
-        contents=prompt,
-        system_instruction=SYSTEM_PROMPT,
+    # 第一步：先決定要改哪幾個檔案（極短 JSON，不會截斷）
+    plan_raw = call_gemini(
+        contents=base_context,
+        system_instruction=PLAN_FILES_PROMPT,
         json_mode=True,
     )
-    result = json.loads(raw_text)
-    updated_files = result.get("files", {})
-    written = []
+    plan_data = json.loads(strip_code_fences(plan_raw))
+    targets = [f for f in plan_data.get("files_to_update", []) if f in ALLOWED_FILES]
+    summary = plan_data.get("summary", "")
 
-    for path, content in updated_files.items():
-        if path not in ALLOWED_FILES or not isinstance(content, str):
-            print(f"略過非白名單或無效檔案：{path}")
-            continue
+    written = []
+    # 第二步：逐檔單獨生成完整程式碼，各自享有獨立輸出空間
+    for path in targets:
+        print(f"[DEV] 正在單獨生成檔案：{path}...")
+        file_prompt = f"目標修改檔案：{path}\n\n{base_context}"
+        raw_content = call_gemini(
+            contents=file_prompt,
+            system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
+            json_mode=(path.endswith(".json")),
+        )
+        content = strip_code_fences(raw_content)
+
+        # 若為 JS/HTML 且誤寫入資安禁用語法，當場自我重寫一次
+        if path in ("engine.js", "index.html") and FORBIDDEN_JS_REGEX.search(content):
+            print(f"[DEV] 偵測到 {path} 含有資安禁用語法，立即自我重寫修正...")
+            retry_prompt = (
+                f"你剛才輸出的 {path} 包含了被資安禁止的語法（innerHTML / eval / document.write）。"
+                f"請改用 document.createElement 與 textContent 徹底重寫 {path}，並確保連註解都不包含上述禁用關鍵字：\n\n{content}"
+            )
+            content = strip_code_fences(
+                call_gemini(
+                    contents=retry_prompt,
+                    system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
+                    json_mode=False,
+                )
+            )
+
+        # 若為 JSON 檔，驗證合法性；若截斷則自動自我修復一次
         if path.endswith(".json"):
-            parsed = json.loads(content)
+            try:
+                parsed = json.loads(content)
+            except json.JSONDecodeError as je:
+                print(f"[DEV] {path} JSON 語法異常（{je}），啟動自我修復...")
+                repaired = strip_code_fences(
+                    call_gemini(
+                        contents=f"錯誤訊息：{je}\n\n待修復內容：\n{content}",
+                        system_instruction=JSON_REPAIR_PROMPT,
+                        json_mode=True,
+                    )
+                )
+                parsed = json.loads(repaired)
             content = json.dumps(parsed, ensure_ascii=False, indent=2)
+
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
         written.append(path)
 
-    print(f"程式設計部完成更新：{result.get('summary', '')}，已寫入檔案：{written}")
+    print(f"程式設計部完成更新：{summary}，已寫入檔案：{written}")
 
 
 if __name__ == "__main__":
