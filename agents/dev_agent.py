@@ -7,6 +7,7 @@ from google.genai import types
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
 ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
+FIX_HINT = os.environ.get("FIX_HINT", "").strip()
 STORY_PATH = "data/story.json"
 
 client = genai.Client(api_key=GEMINI_API_KEY)
@@ -25,9 +26,11 @@ def main():
     with open(STORY_PATH, "r", encoding="utf-8") as f:
         current_story = f.read()
 
+     fix_section = f"\n【AI 主管退回修正指令（務必優先修復）】：{FIX_HINT}\n" if FIX_HINT else ""
     prompt = (
         f"【新需求標題】：{ISSUE_TITLE}\n"
-        f"【新需求內容】：{ISSUE_BODY}\n\n"
+        f"【新需求內容】：{ISSUE_BODY}\n"
+        f"{fix_section}\n"
         f"【目前的 data/story.json】：\n{current_story}"
     )
 
