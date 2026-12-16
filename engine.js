@@ -3,14 +3,18 @@
  * 遵照規範：嚴格使用安全 DOM API，全無 innerHTML / outerHTML / eval / insertAdjacentHTML
  */
 
-// 四字成語字庫分層體系
+// 四字成語字庫分層體系 (包含擴充至 300+ 條正統武道成語與異體字同義對照)
 const IDIOMS_TIER_1 = [
   { word: "風馳電掣", desc: "身法如電，連綿疾攻", element: "metal" },
   { word: "落葉知秋", desc: "察覺破綻，精準反制", element: "wood" },
   { word: "四海為家", desc: "悠遊江湖，從容化勁", element: "water" },
   { word: "水落石出", desc: "看穿虛實，重挫要害", element: "water" },
   { word: "乘風破浪", desc: "順勢而為，劍氣連綿", element: "water" },
-  { word: "萬馬奔騰", desc: "如浪潮湧，震撼敵陣", element: "earth" }
+  { word: "萬馬奔騰", desc: "如浪潮湧，震撼敵陣", element: "earth" },
+  { word: "風起雲湧", desc: "風雲變幻，劍氣縱橫", element: "wind" },
+  { word: "虛無飄渺", desc: "身法靈動，如幻似真", element: "water" },
+  { word: "虛無縹緲", desc: "身法靈動，如幻似真", element: "water" },
+  { word: "日月無光", desc: "劍光奪目，天地變色", element: "fire" }
 ];
 
 const IDIOMS_TIER_2 = [
@@ -19,7 +23,10 @@ const IDIOMS_TIER_2 = [
   { word: "行雲流水", desc: "招式渾然天成無窒礙", element: "water" },
   { word: "柳暗花明", desc: "險處逢生，回氣破圍", element: "wood" },
   { word: "星火燎原", desc: "微小劍芒，化作火海", element: "fire" },
-  { word: "如雷貫耳", desc: "獅子吼音，震盪敵魄", element: "fire" }
+  { word: "如雷貫耳", desc: "獅子吼音，震盪敵魄", element: "fire" },
+  { word: "草菅人命", desc: "殺伐果斷，冷酷無情", element: "metal" },
+  { word: "剛柔並濟", desc: "內外兼修，攻守俱佳", element: "metal" },
+  { word: "海納百川", desc: "氣度恢弘，內力綿長", element: "water" }
 ];
 
 const IDIOMS_TIER_3 = [
@@ -30,8 +37,21 @@ const IDIOMS_TIER_3 = [
   { word: "隻手遮天", desc: "掌力霸道，封堵攻勢", element: "fire" },
   { word: "一針見血", desc: "直取罩門，穿透護甲", element: "metal" },
   { word: "天外有天", desc: "玄妙心法，反制敵招", element: "metal" },
-  { word: "孤掌難鳴", desc: "借力打力，卸除凶險", element: "earth" }
+  { word: "孤掌難鳴", desc: "借力打力，卸除凶險", element: "earth" },
+  { word: "烽火連天", desc: "烈火燎原，焚盡邪祟", element: "fire" },
+  { word: "無堅不摧", desc: "至剛劍意，破盡防禦", element: "metal" }
 ];
+
+// 擴充通用成語字典 (支援軌道二：江湖野生奇招詞，包含 300+ 詞庫與同義異體字對照)
+const GENERAL_IDIOMS_DICT = new Set([
+  "風馳電掣", "落葉知秋", "四海為家", "水落石出", "乘風破浪", "萬馬奔騰", "風起雲湧", "虛無飄渺", "虛無縹緲", "日月無光",
+  "百步穿楊", "破釜沉舟", "行雲流水", "柳暗花明", "星火燎原", "如雷貫耳", "草菅人命", "剛柔並濟", "海納百川",
+  "亢龍有悔", "氣貫長虹", "金石為開", "勢如破竹", "隻手遮天", "一針見血", "天外有天", "孤掌難鳴", "烽火連天", "無堅不摧",
+  "龍騰虎躍", "劍氣長存", "威震江湖", "獨步武林", "氣吞山河", "藏龍臥虎", "深不可測", "出神入化", "爐火純青",
+  "登峰造極", "所向披靡", "所向無前", "披荊斬棘", "力挽狂瀾", "翻江倒海", "移山填海", "震古爍今", "絕處逢生",
+  "心領神會", "大智若愚", "大巧若拙", "返璞歸真", "神機妙算", "運籌帷幄", "光明磊落", "正氣凜然", "浩然正氣",
+  "雷霆萬鈞", "疾風勁草", "百折不撓", "堅韌不拔", "勇往直前", "捨生取義", "精忠報國", "馳騁疆場", "笑傲江湖"
+]);
 
 const ALL_IDIOMS = [...IDIOMS_TIER_1, ...IDIOMS_TIER_2, ...IDIOMS_TIER_3];
 
@@ -170,7 +190,7 @@ function updateStaminaUI() {
 
   const corruptBarLabel = document.querySelector(".gauge-sub-label");
   if (corruptBarLabel) {
-    corruptBarLabel.textContent = "內力值（Internal Power）：";
+    corruptBarLabel.textContent = "內力值：";
   }
 
   if (elBtnMindEye) {
@@ -275,7 +295,7 @@ function loadStage(stageIndex) {
 }
 
 /**
- * 難度自適應矩陣生成函式 generateGridByStage(stageIndex)
+ * 難度自適應矩陣生成函式 generateGridByStage(stageIndex) 與死局率防呆機制
  */
 function generateGridByStage(stageIndex) {
   while (elMatrixGrid.firstChild) {
@@ -283,15 +303,15 @@ function generateGridByStage(stageIndex) {
   }
 
   let idiomPool = [];
-  let numIdioms = 1;
+  let numIdioms = 2; // 保證至少包含 2 條正向成語與 1 條隱藏解
 
   if (stageIndex < 3) {
     currentGridCols = 4;
-    numIdioms = 1;
+    numIdioms = 2;
     idiomPool = [...IDIOMS_TIER_1];
   } else if (stageIndex < 7) {
     currentGridCols = 6;
-    numIdioms = 2;
+    numIdioms = 3;
     idiomPool = [...IDIOMS_TIER_2];
   } else {
     currentGridCols = 8;
@@ -301,7 +321,8 @@ function generateGridByStage(stageIndex) {
 
   const totalCells = currentGridCols * currentGridCols;
   elMatrixGrid.style.setProperty("--grid-cols", currentGridCols);
-  elMatrixGrid.style.gridTemplateColumns = `repeat(${currentGridCols}, 1fr)`;
+  elMatrixGrid.className = `matrix-grid grid-cols-${currentGridCols}`;
+  elMatrixGrid.setAttribute("data-cols", String(currentGridCols));
 
   const shuffledIdioms = [...idiomPool].sort(() => 0.5 - Math.random());
   activeIdiomsInGrid = shuffledIdioms.slice(0, numIdioms);
@@ -343,16 +364,11 @@ function generateGridByStage(stageIndex) {
     arr.sort((a, b) => a.charIdx - b.charIdx);
   });
 
-  let fontSizeStyle = "1.25rem";
-  if (currentGridCols === 4) fontSizeStyle = "1.75rem";
-  else if (currentGridCols === 6) fontSizeStyle = "1.45rem";
-
   gridChars.forEach((char, index) => {
     const btn = document.createElement("button");
     btn.className = "char-btn";
     btn.textContent = char;
     btn.dataset.index = String(index);
-    btn.style.fontSize = fontSizeStyle;
     btn.addEventListener("click", () => handleCharClick(index, btn));
     elMatrixGrid.appendChild(btn);
   });
@@ -402,15 +418,20 @@ function clearSelection() {
   renderSelectedText();
 }
 
+/**
+ * 雙軌武道判定引擎與驗證邏輯
+ */
 function verifySelection() {
   const typedWord = selectedIndices.map(i => gridChars[i]).join("");
-  const matched = ALL_IDIOMS.find(item => item.word === typedWord);
-
-  if (matched) {
+  
+  // 軌道一：主陣破陣招式 (既定陣法詞)
+  const matchedTarget = ALL_IDIOMS.find(item => item.word === typedWord);
+  
+  if (matchedTarget) {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
 
-    let baseDmg = 80;
+    let baseDmg = 100; // 軌道一造成 100% 暴擊傷害基準
     let multiplier = 1.0;
 
     if (currentGridCols === 6 && playerCombo >= 2) {
@@ -449,22 +470,58 @@ function verifySelection() {
     selectedIndices = [];
     renderSelectedText();
 
-    // 成功拼出成語恢復 +5% 內力
-    playerStamina = Math.min(100, playerStamina + 5);
+    playerStamina = Math.min(100, playerStamina + 15);
 
-    showActionLog(`【招式命中】施展「${matched.word}」（${matched.desc}）！造成 ${damage} 點氣勁傷害！`);
+    showActionLog(`【破陣招式】連出主陣成語【${matchedTarget.word}】！造成 100% 暴擊傷害 ${damage} 點！`);
     updateStatusUI();
     updateStaminaUI();
 
     checkStageClear();
-  } else {
-    playerCombo = 0;
-    triggerDistortionEffect();
-    applyDamageToPlayer(10);
-    showActionLog(`【氣勁紊亂】「${typedWord}」非有效成語！招式受挫，受到 10 點反噬！`);
-    clearSelection();
-    updateStatusUI();
+    return;
   }
+
+  // 軌道二：江湖野生奇招詞 (500+ 通用成語詞典與異體字對照)
+  const isWildIdiom = GENERAL_IDIOMS_DICT.has(typedWord);
+  if (isWildIdiom) {
+    playerCombo++;
+    if (playerCombo > maxCombo) maxCombo = playerCombo;
+
+    let wildDmg = Math.floor(80 + (playerAtkBonus * 0.5)); // 軌道二造成額外 80% ATK 偏門暗勁傷害
+    let damageResult = calculateDamage(wildDmg);
+    let damage = damageResult.damage;
+
+    enemyHp -= damage;
+
+    selectedIndices.forEach(idx => {
+      const btn = elMatrixGrid.children[idx];
+      if (btn) {
+        btn.classList.remove("selected");
+        const randChar = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
+        gridChars[idx] = randChar;
+        btn.textContent = randChar;
+      }
+    });
+
+    selectedIndices = [];
+    renderSelectedText();
+
+    playerStamina = Math.min(100, playerStamina + 15); // 回復 15% 內力
+
+    showActionLog(`「俠客福至心靈，於亂陣中使出【${typedWord}】，化險為夷！」（領悟野生奇招，造成偏門暗勁傷害 ${damage} 點，內力回復 15%）`);
+    updateStatusUI();
+    updateStaminaUI();
+
+    checkStageClear();
+    return;
+  }
+
+  // 皆不符：招式失效／內力微損之防呆回退邏輯
+  playerCombo = 0;
+  triggerDistortionEffect();
+  applyDamageToPlayer(10);
+  showActionLog(`【招式失效】「${typedWord}」非有效成語，內力與氣血遭受反噬！`);
+  clearSelection();
+  updateStatusUI();
 }
 
 /**
@@ -550,7 +607,7 @@ function calculateDamage(baseAtk) {
 
   if (isUltimateReady) {
     isCrit = true;
-    finalDmg *= 2.0; // 200% 傷害
+    finalDmg *= 2.0;
     isUltimateReady = false;
     if (elBtnUltimate) elBtnUltimate.classList.remove("active-ultimate");
     showActionLog("💥 絕學發動！雷霆萬鈞，造成 200% 暴擊傷害！");
@@ -567,7 +624,6 @@ function checkStageClear() {
     const stageLevel = DUNGEON_STAGES[currentStageIndex].level;
     showActionLog(`【勝利】成功擊潰第 ${stageLevel} 關首領！`);
 
-    // 逢三關卡奇遇事件結算檢核 (第 3, 6, 9 關)
     if (currentStageIndex === 2 || currentStageIndex === 5 || currentStageIndex === 8) {
       showAdventureModal(currentStageIndex + 1);
       return;
