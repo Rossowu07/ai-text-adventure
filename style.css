@@ -398,7 +398,7 @@ button:disabled {
   align-items: center;
 }
 
-/* 成語方陣動態網格容器 */
+/* 成語方陣動態網格容器與 75%-80% 滿版工法 */
 .matrix-container {
   padding: 12px 18px 20px;
   background-color: #0e1017;
@@ -411,6 +411,7 @@ button:disabled {
   user-select: none;
 }
 
+.matrix-cell,
 .char-btn {
   aspect-ratio: 1;
   background: linear-gradient(180deg, #24293a 0%, #191c28 100%);
@@ -418,35 +419,33 @@ button:disabled {
   border-radius: 6px;
   color: #dce1f0;
   font-family: inherit;
-  font-weight: bold;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 0 4px rgba(226, 179, 88, 0.3), 1px 1px 2px rgba(0, 0, 0, 0.8);
   position: relative;
-}
-
-.matrix-grid .char-btn {
-  font-size: 1.75rem;
-  text-shadow: 1px 1px 2px rgba(40, 25, 10, 0.8), 0 0 1px #a6731e;
+  padding: 0;
+  line-height: 1;
+  font-size: clamp(1.8rem, 5.5vw, 2.4rem);
 }
 
 .matrix-grid[data-cols="4"] .char-btn,
 .matrix-grid.grid-cols-4 .char-btn {
-  font-size: 1.75rem;
+  font-size: clamp(2.0rem, 6.0vw, 2.6rem);
 }
 
 .matrix-grid[data-cols="6"] .char-btn,
 .matrix-grid.grid-cols-6 .char-btn {
-  font-size: 1.45rem;
+  font-size: clamp(1.6rem, 4.5vw, 2.1rem);
 }
 
 .matrix-grid[data-cols="8"] .char-btn,
 .matrix-grid.grid-cols-8 .char-btn {
-  font-size: 1.25rem;
+  font-size: clamp(1.2rem, 3.5vw, 1.6rem);
 }
 
 .char-btn:hover {
@@ -459,8 +458,8 @@ button:disabled {
   background: linear-gradient(180deg, #d9a84c 0%, #a6731e 100%);
   color: #11141c;
   border-color: #ffd88a;
-  transform: scale(0.95);
-  box-shadow: 0 0 10px rgba(226, 179, 88, 0.8);
+  transform: scale(1.05);
+  box-shadow: 0 0 12px rgba(226, 179, 88, 0.8);
   text-shadow: none;
 }
 
@@ -625,20 +624,5 @@ button:disabled {
   }
   .matrix-grid {
     gap: 5px;
-  }
-  .matrix-grid .char-btn {
-    font-size: 1.45rem;
-  }
-  .matrix-grid[data-cols="4"] .char-btn,
-  .matrix-grid.grid-cols-4 .char-btn {
-    font-size: 1.55rem;
-  }
-  .matrix-grid[data-cols="6"] .char-btn,
-  .matrix-grid.grid-cols-6 .char-btn {
-    font-size: 1.3rem;
-  }
-  .matrix-grid[data-cols="8"] .char-btn,
-  .matrix-grid.grid-cols-8 .char-btn {
-    font-size: 1.15rem;
   }
 }
