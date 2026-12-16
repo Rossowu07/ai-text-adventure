@@ -257,6 +257,44 @@ body {
 }
 
 .story-panel { padding: 12px 18px; }
+
+/* 企劃部新規範：五行氣勁天候指示條 */
+.element-climate-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #10131c;
+  border: 1px solid var(--border-color);
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.element-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(20, 23, 32, 0.9);
+  border: 1px solid var(--border-color);
+  font-weight: bold;
+  font-size: 0.95rem;
+}
+
+.element-indicator.metal { box-shadow: 0 0 10px rgba(226, 179, 88, 0.4); border-color: var(--elem-metal); color: var(--elem-metal); }
+.element-indicator.wood { box-shadow: 0 0 10px rgba(76, 217, 139, 0.4); border-color: var(--elem-wood); color: var(--elem-wood); }
+.element-indicator.water { box-shadow: 0 0 10px rgba(76, 143, 217, 0.4); border-color: var(--elem-water); color: var(--elem-water); }
+.element-indicator.fire { box-shadow: 0 0 10px rgba(217, 76, 76, 0.4); border-color: var(--elem-fire); color: var(--elem-fire); }
+.element-indicator.earth { box-shadow: 0 0 10px rgba(166, 92, 217, 0.4); border-color: var(--elem-earth); color: var(--elem-earth); }
+
+.climate-effect-desc {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .combat-prompt-bar {
   display: flex;
   align-items: center;
@@ -270,9 +308,73 @@ body {
   flex-wrap: wrap;
 }
 
-.prompt-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px; }
+.prompt-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px; flex-wrap: wrap; }
 .prompt-tag { font-size: 0.95rem; color: var(--accent-gold); font-weight: bold; white-space: nowrap; }
-.selected-chars { font-size: 1.25rem; color: #ffffff; font-weight: bold; letter-spacing: 3px; flex: 1; }
+
+/* 招式選字槽優化 (.slot-box) */
+.char-slots-wrapper {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.slot-box {
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(180deg, #24293a 0%, #191c28 100%);
+  border: 1px solid #373f55;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  color: #52586b;
+  font-size: 1rem;
+}
+
+.slot-box.filled {
+  border-color: var(--accent-gold);
+  color: #ffd175;
+  box-shadow: 0 0 6px rgba(226, 179, 88, 0.4);
+}
+
+/* 共鳴角標 (.resonance-tag) */
+.resonance-tag {
+  background: linear-gradient(90deg, #d94c4c, #e2b358);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: bold;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transform: translateY(-2px);
+  animation: resonance-float 1.5s infinite ease-in-out alternate;
+}
+
+@keyframes resonance-float {
+  from { transform: translateY(-1px); }
+  to { transform: translateY(-3px); }
+}
+
+.btn-subtle {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.btn-subtle:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
+
+.prompt-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cost-tag {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
 
 .btn-wood {
   background: linear-gradient(180deg, #422d1b 0%, #2b1c11 100%);
@@ -284,6 +386,7 @@ body {
   border-radius: 4px;
   cursor: pointer;
 }
+.btn-wood:hover { border-color: var(--accent-gold); }
 
 .action-log {
   padding: 10px 14px;
@@ -295,12 +398,21 @@ body {
   min-height: 42px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
+
+.log-elem-metal { color: var(--elem-metal); font-weight: bold; }
+.log-elem-wood { color: var(--elem-wood); font-weight: bold; }
+.log-elem-water { color: var(--elem-water); font-weight: bold; }
+.log-elem-fire { color: var(--elem-fire); font-weight: bold; }
+.log-elem-earth { color: var(--elem-earth); font-weight: bold; }
 
 .matrix-container { padding: 12px 18px 20px; background-color: #0e1017; }
 .matrix-grid { display: grid; gap: 8px; user-select: none; }
 
-.char-btn {
+/* 方陣翻牌洗牌動效 (.matrix-tile) */
+.matrix-tile {
   aspect-ratio: 1;
   background: linear-gradient(180deg, #24293a 0%, #191c28 100%);
   border: 1px solid #373f55;
@@ -312,11 +424,24 @@ body {
   justify-content: center;
   cursor: pointer;
   font-size: 2rem;
+  transition: transform 0.25s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  transform-style: preserve-3d;
 }
 
-.char-btn.selected {
+.matrix-tile.selected {
   background: linear-gradient(180deg, #d9a84c 0%, #a6731e 100%);
   color: #11141c;
+  box-shadow: 0 0 10px rgba(226, 179, 88, 0.6);
+}
+
+.matrix-tile.flip-hide {
+  transform: rotateY(90deg) scale(0.95);
+  opacity: 0.2;
+}
+
+.matrix-tile.flip-show {
+  transform: rotateY(0deg) scale(1);
+  opacity: 1;
 }
 
 .modal-overlay {
