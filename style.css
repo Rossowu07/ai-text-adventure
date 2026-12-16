@@ -14,6 +14,12 @@
   --btn-bg: #222736;
   --btn-hover: #31384e;
   --grid-cols: 4;
+  
+  --elem-metal: #e2b358;
+  --elem-wood: #4cd98b;
+  --elem-water: #4c8fd9;
+  --elem-fire: #d94c4c;
+  --elem-earth: #a65cd9;
 }
 
 * {
@@ -62,10 +68,79 @@ body {
   margin-bottom: 8px;
 }
 
+.stage-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .stage-title {
   color: var(--accent-gold);
   font-weight: bold;
   letter-spacing: 1px;
+}
+
+/* 五行靈石徽章樣式 */
+.element-stone-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: bold;
+  font-family: "BiauKai", "標楷體", serif;
+  background: rgba(20, 23, 32, 0.8);
+  border: 1px solid currentColor;
+}
+
+.element-stone-badge.metal {
+  color: var(--elem-metal);
+  box-shadow: 0 0 8px rgba(226, 179, 88, 0.6);
+}
+
+.element-stone-badge.wood {
+  color: var(--elem-wood);
+  box-shadow: 0 0 8px rgba(76, 217, 139, 0.6);
+}
+
+.element-stone-badge.water {
+  color: var(--elem-water);
+  box-shadow: 0 0 8px rgba(76, 143, 217, 0.6);
+}
+
+.element-stone-badge.fire {
+  color: var(--elem-fire);
+  box-shadow: 0 0 8px rgba(217, 76, 76, 0.6);
+}
+
+.element-stone-badge.earth {
+  color: var(--elem-earth);
+  box-shadow: 0 0 8px rgba(166, 92, 217, 0.6);
+}
+
+/* 江湖行跡列 */
+.jianghu-trail-bar {
+  background: rgba(10, 11, 14, 0.85);
+  border-top: 1px dashed var(--accent-gold);
+  border-bottom: 1px dashed var(--accent-gold);
+  padding: 8px 16px;
+  text-align: center;
+  font-family: "BiauKai", "標楷體", serif;
+  color: var(--accent-gold-light);
+  font-size: 1.1rem;
+  letter-spacing: 2px;
+  animation: fadeInOut 3s ease;
+  margin-top: 6px;
+  border-radius: 4px;
+}
+
+@keyframes fadeInOut {
+  0% { opacity: 0; transform: translateY(-4px); }
+  20% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(4px); }
 }
 
 .battle-timer {

@@ -12,11 +12,18 @@
     <header class="dungeon-header" aria-label="副本進度與時限">
       <div class="progress-section">
         <div class="progress-label-wrap">
-          <span id="dungeon-stage-title" class="stage-title">第 1 / 10 關：巡山暗哨</span>
+          <div class="stage-title-group">
+            <span id="dungeon-stage-title" class="stage-title">第 1 / 25 關：巡山暗哨</span>
+            <span id="element-badge" class="element-stone-badge water">水</span>
+          </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
+        <!-- 新增：過關短句江湖行跡列 -->
+        <div id="jianghu-trail-bar" class="jianghu-trail-bar hidden">
+          <span id="trail-text" class="trail-text"></span>
+        </div>
         <div class="progress-track">
-          <div id="dungeon-progress-bar" class="progress-fill" style="width: 10%;"></div>
+          <div id="dungeon-progress-bar" class="progress-fill" style="width: 4%;"></div>
         </div>
       </div>
     </header>
@@ -44,12 +51,12 @@
       <div class="combatant-card enemy-card">
         <div class="combatant-meta">
           <span id="enemy-name" class="unit-name enemy-name-text">血影堂小卒</span>
-          <span class="unit-val" id="enemy-hp-text">150 / 150</span>
+          <span class="unit-val" id="enemy-hp-text">120 / 120</span>
         </div>
         <div class="gauge-bar hp-bar"><div id="enemy-hp-bar" class="gauge-fill enemy-hp-fill" style="width: 100%;"></div></div>
         <div class="gauge-sub-row">
           <span class="gauge-sub-label">敵方氣勢：</span>
-          <span id="enemy-status" class="gauge-sub-val enemy-title">普通伏擊者</span>
+          <span id="enemy-status" class="gauge-sub-val enemy-title">血影堂雜兵</span>
         </div>
       </div>
     </section>

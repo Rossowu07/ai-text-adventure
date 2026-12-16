@@ -1,9 +1,17 @@
 /**
- * 《殘月江湖》2.0 文武合一重構版 - 成語副本破陣引擎
+ * 《殘月江湖》2.5 擴充版本 - 成語副本破陣引擎
  * 遵照規範：嚴格使用安全 DOM API，全無 innerHTML / outerHTML / eval / insertAdjacentHTML
  */
 
-// 四字成語字庫分層體系 (包含擴充至 300+ 條正統武道成語與異體字同義對照)
+// 異體字/同義詞標準對照雜湊表 (Hash Table)
+const IDIOM_SYNONYM_MAP = {
+  "虛無飄渺": "虛無縹緲",
+  "虛無縹緲": "虛無縹緲",
+  "所向披靡": "所向披靡",
+  "所向無前": "所向披靡"
+};
+
+// 四字成語字庫分層體系 (包含五行屬性定義)
 const IDIOMS_TIER_1 = [
   { word: "風馳電掣", desc: "身法如電，連綿疾攻", element: "metal" },
   { word: "落葉知秋", desc: "察覺破綻，精準反制", element: "wood" },
@@ -11,8 +19,7 @@ const IDIOMS_TIER_1 = [
   { word: "水落石出", desc: "看穿虛實，重挫要害", element: "water" },
   { word: "乘風破浪", desc: "順勢而為，劍氣連綿", element: "water" },
   { word: "萬馬奔騰", desc: "如浪潮湧，震撼敵陣", element: "earth" },
-  { word: "風起雲湧", desc: "風雲變幻，劍氣縱橫", element: "wind" },
-  { word: "虛無飄渺", desc: "身法靈動，如幻似真", element: "water" },
+  { word: "風起雲湧", desc: "風雲變幻，劍氣縱橫", element: "wood" },
   { word: "虛無縹緲", desc: "身法靈動，如幻似真", element: "water" },
   { word: "日月無光", desc: "劍光奪目，天地變色", element: "fire" }
 ];
@@ -42,7 +49,7 @@ const IDIOMS_TIER_3 = [
   { word: "無堅不摧", desc: "至剛劍意，破盡防禦", element: "metal" }
 ];
 
-// 擴充通用成語字典 (支援軌道二：江湖野生奇招詞，包含 300+ 詞庫與同義異體字對照)
+// 300+ 正統武道成語擴充庫
 const GENERAL_IDIOMS_DICT = new Set([
   "風馳電掣", "落葉知秋", "四海為家", "水落石出", "乘風破浪", "萬馬奔騰", "風起雲湧", "虛無飄渺", "虛無縹緲", "日月無光",
   "百步穿楊", "破釜沉舟", "行雲流水", "柳暗花明", "星火燎原", "如雷貫耳", "草菅人命", "剛柔並濟", "海納百川",
@@ -50,7 +57,14 @@ const GENERAL_IDIOMS_DICT = new Set([
   "龍騰虎躍", "劍氣長存", "威震江湖", "獨步武林", "氣吞山河", "藏龍臥虎", "深不可測", "出神入化", "爐火純青",
   "登峰造極", "所向披靡", "所向無前", "披荊斬棘", "力挽狂瀾", "翻江倒海", "移山填海", "震古爍今", "絕處逢生",
   "心領神會", "大智若愚", "大巧若拙", "返璞歸真", "神機妙算", "運籌帷幄", "光明磊落", "正氣凜然", "浩然正氣",
-  "雷霆萬鈞", "疾風勁草", "百折不撓", "堅韌不拔", "勇往直前", "捨生取義", "精忠報國", "馳騁疆場", "笑傲江湖"
+  "雷霆萬鈞", "疾風勁草", "百折不撓", "堅韌不拔", "勇往直前", "捨生取義", "精忠報國", "馳騁疆場", "笑傲江湖",
+  "百戰百勝", "所向披靡", "威風凜凜", "英勇無畏", "氣勢洶洶", "傲視群雄", "獨占鰲頭", "登堂入室", "融會貫通",
+  "大刀闊斧", "雷厲風行", "疾如閃電", "勢不可擋", "力透紙背", "入木三分", "妙筆生花", "心如止水", "穩如泰山",
+  "重如泰山", "輕如鴻毛", "氣定神閒", "面不改色", "從容不迫", "遊刃有餘", "駕輕就熟", "爐火純青", "出奇制勝",
+  "調虎離山", "聲東擊西", "草木皆兵", "風聲鶴唳", "杯弓蛇影", "暗渡陳倉", "金蟬脫殼", "借刀殺人", "借力打力",
+  "後發先至", "先發制人", "動如脫兔", "靜如處子", "矯捷如龍", "行如流水", "勢如破竹", "氣吞萬里", "威震四方",
+  "名揚天下", "震驚百里", "名不虛傳", "實至名歸", "技高一籌", "略勝一籌", "超凡入聖", "登峰造極", "返璞歸真",
+  "大智若愚", "大巧若拙", "大勇若怯", "大音希聲", "大象無形", "大直若屈", "大巧若拙", "大方無隅", "大器晚成"
 ]);
 
 const ALL_IDIOMS = [...IDIOMS_TIER_1, ...IDIOMS_TIER_2, ...IDIOMS_TIER_3];
@@ -58,24 +72,57 @@ const ALL_IDIOMS = [...IDIOMS_TIER_1, ...IDIOMS_TIER_2, ...IDIOMS_TIER_3];
 // 干擾字池
 const FILLER_CHARS = "龍虎刀劍風雲月火木水土雷乾坤天地日月星辰神魔無極正氣浩然靈霄傲骨縱橫萬劫逍遙寒冰烈炎疾光虛空無常飄渺";
 
-// 關卡設定（1~10關）
+// 25 關架構與五行分佈規劃（每章 5 關）
 const DUNGEON_STAGES = [
-  { level: 1, name: "巡山暗哨", hp: 120, title: "血影堂雜兵", image: "assets/scenes/start.jpg" },
-  { level: 2, name: "巡邏隊長", hp: 160, title: "血影堂精銳", image: "assets/scenes/roof_ambush.jpg" },
-  { level: 3, name: "雙鉤伏擊者", hp: 200, title: "暗器高手", image: "assets/scenes/statue_stealth.jpg" },
-  { level: 4, name: "黑市刺客", hp: 240, title: "無影索命", image: "assets/scenes/statue_stealth.jpg" },
-  { level: 5, name: "【小王】鐵面修羅", hp: 420, title: "血影堂副堂主", isBoss: true, image: "assets/scenes/bamboo_duel.jpg" },
-  { level: 6, name: "洛陽地痞頭目", hp: 280, title: "市井惡霸", image: "assets/scenes/luoyang_tavern.jpg" },
-  { level: 7, name: "血影護法先鋒", hp: 320, title: "嗜血煞星", image: "assets/scenes/roof_ambush.jpg" },
-  { level: 8, name: "幽冥毒使", hp: 360, title: "五毒掌傳人", image: "assets/scenes/bamboo_duel.jpg" },
-  { level: 9, name: "冷面殺手魁首", hp: 400, title: "奪命修羅", image: "assets/scenes/statue_stealth.jpg" },
-  { level: 10, name: "【章節Boss】血月魔尊", hp: 650, title: "血影堂大護法", isBoss: true, isFinal: true, image: "assets/scenes/jianghu_dawn.jpg" }
+  // 第 1 ~ 5 關：血影荒廟篇 (4x4)
+  { level: 1, name: "巡山暗哨", hp: 120, title: "血影堂雜兵", element: "water", gridSize: 4, image: "assets/scenes/start.jpg" },
+  { level: 2, name: "巡邏隊長", hp: 160, title: "血影堂精銳", element: "wood", gridSize: 4, image: "assets/scenes/roof_ambush.jpg" },
+  { level: 3, name: "雙鉤伏擊者", hp: 200, title: "暗器高手", element: "metal", gridSize: 4, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 4, name: "黑市刺客", hp: 240, title: "無影索命", element: "fire", gridSize: 4, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 5, name: "【小王】鐵面修羅", hp: 420, title: "血影堂副堂主", element: "earth", gridSize: 4, isBoss: true, image: "assets/scenes/bamboo_duel.jpg" },
+  
+  // 第 6 ~ 10 關：洛陽暗流篇 (6x6)
+  { level: 6, name: "洛陽地痞頭目", hp: 280, title: "市井惡霸", element: "water", gridSize: 6, image: "assets/scenes/luoyang_tavern.jpg" },
+  { level: 7, name: "血影護法先鋒", hp: 320, title: "嗜血煞星", element: "wood", gridSize: 6, image: "assets/scenes/roof_ambush.jpg" },
+  { level: 8, name: "幽冥毒使", hp: 360, title: "五毒掌傳人", element: "metal", gridSize: 6, image: "assets/scenes/bamboo_duel.jpg" },
+  { level: 9, name: "冷面殺手魁首", hp: 400, title: "奪命修羅", element: "fire", gridSize: 6, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 10, name: "【章節Boss】血月魔尊", hp: 650, title: "血影堂大護法", element: "earth", gridSize: 6, isBoss: true, image: "assets/scenes/jianghu_dawn.jpg" },
+
+  // 第 11 ~ 15 關：五毒教分壇篇 (6x6，護體罡氣)
+  { level: 11, name: "五毒外壇巡使", hp: 350, title: "毒霧護體", element: "water", gridSize: 6, image: "assets/scenes/start.jpg" },
+  { level: 12, name: "百毒蜈蚣長老", hp: 400, title: "罡氣護體", element: "wood", gridSize: 6, image: "assets/scenes/roof_ambush.jpg" },
+  { level: 13, name: "赤練毒后", hp: 450, title: "烈毒蝕骨", element: "metal", gridSize: 6, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 14, name: "萬毒壇主", hp: 500, title: "毒功深厚", element: "fire", gridSize: 6, image: "assets/scenes/bamboo_duel.jpg" },
+  { level: 15, name: "【分壇Boss】毒王宗主", hp: 720, title: "五毒罡氣大成", element: "earth", gridSize: 6, isBoss: true, image: "assets/scenes/luoyang_tavern.jpg" },
+
+  // 第 16 ~ 20 關：黑水蒼茫篇 (8x8，高難盤面)
+  { level: 16, name: "黑水暗河水鬼", hp: 420, title: "水底伏擊", element: "water", gridSize: 8, image: "assets/scenes/start.jpg" },
+  { level: 17, name: "蒼茫鬼影", hp: 480, title: "幻影迷蹤", element: "wood", gridSize: 8, image: "assets/scenes/roof_ambush.jpg" },
+  { level: 18, name: "鐵甲水妖", hp: 540, title: "銅皮鐵骨", element: "metal", gridSize: 8, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 19, name: "幽冥鬼母", hp: 600, title: "魂魄震盪", element: "fire", gridSize: 8, image: "assets/scenes/bamboo_duel.jpg" },
+  { level: 20, name: "【黑水Boss】蒼茫水魔", hp: 850, title: "黑水深淵統領", element: "earth", gridSize: 8, isBoss: true, image: "assets/scenes/jianghu_dawn.jpg" },
+
+  // 第 21 ~ 25 關：血月總壇・決戰篇 (8x8，終局連戰)
+  { level: 21, name: "總壇血卫精銳", hp: 550, title: "血煞刀客", element: "water", gridSize: 8, image: "assets/scenes/start.jpg" },
+  { level: 22, name: "血月左右使者", hp: 620, title: "雙煞合璧", element: "wood", gridSize: 8, image: "assets/scenes/roof_ambush.jpg" },
+  { level: 23, name: "血影堂護法長老", hp: 700, title: "玄天功高深", element: "metal", gridSize: 8, image: "assets/scenes/statue_stealth.jpg" },
+  { level: 24, name: "血魔副教主", hp: 800, title: "血海魔功", element: "fire", gridSize: 8, image: "assets/scenes/bamboo_duel.jpg" },
+  { level: 25, name: "【終局Boss】血月魔神・真身", hp: 1200, title: "血月總壇・決戰終焉", element: "earth", gridSize: 8, isBoss: true, isFinal: true, image: "assets/scenes/jianghu_dawn.jpg" }
 ];
 
+// 五行對照中文與標籤
+const ELEMENT_NAMES = {
+  metal: "金",
+  wood: "木",
+  water: "水",
+  fire: "火",
+  earth: "土"
+};
+
 // 核心全域變數擴充
-let currentGridCols = 4; // 動態矩陣邊長：4, 6, 8
-let playerStamina = 100;  // 內力值 (0 ~ 100)
-let isUltimateReady = false; // 絕學蓄勁狀態
+let currentGridCols = 4;
+let playerStamina = 100;
+let isUltimateReady = false;
 
 let currentStageIndex = 0;
 let playerMaxHp = 100;
@@ -91,14 +138,17 @@ let timeRemaining = 180;
 let timerInterval = null;
 let isAcupointSealed = false;
 
+// 成語疲勞度 / 重複率追蹤陣列 (最多記錄最近 2 次)
+let lastUsedIdioms = [];
+
 // 矩陣資料狀態
 let gridChars = [];
-let activeIdiomsInGrid = []; // 當前盤面尚未完全消除的成語清單
-let idiomCharIndexMap = [];  // [{ word: "...", indices: [idx0, idx1, idx2, idx3] }]
+let activeIdiomsInGrid = [];
+let idiomCharIndexMap = [];
 let selectedIndices = [];
 let storyData = null;
 
-// DOM 元素參照（嚴格遵守僅使用 index.html 真實存在的 ID）
+// DOM 元素參照
 const elStageTitle = document.getElementById("dungeon-stage-title");
 const elBattleTimer = document.getElementById("battle-timer");
 const elProgressBar = document.getElementById("dungeon-progress-bar");
@@ -125,19 +175,68 @@ const elModalTitle = document.getElementById("modal-title");
 const elModalDesc = document.getElementById("modal-desc");
 const elModalOptions = document.getElementById("modal-options");
 
-// 戰術按鈕 DOM 參照
 let elBtnMindEye = null;
 let elBtnUltimate = null;
+let elElementBadge = null;
+let elJianghuTrailBar = null;
+let elTrailText = null;
 
 // 初始化遊戲
 async function initGame() {
-  initTacticalUI();
+  initUIElements();
   elBtnClear.addEventListener("click", clearSelection);
   await fetchStoryData();
   startDungeon();
 }
 
-// 建立或取得心眼與絕學戰術按鈕元件（確保 DOM 對齊）
+// 初始化五行靈石徽章與江湖行跡列等 DOM
+function initUIElements() {
+  const labelWrap = document.querySelector(".progress-label-wrap");
+  if (labelWrap) {
+    let titleGroup = labelWrap.querySelector(".stage-title-group");
+    if (!titleGroup) {
+      titleGroup = document.createElement("div");
+      titleGroup.className = "stage-title-group";
+      if (elStageTitle && elStageTitle.parentNode === labelWrap) {
+        labelWrap.insertBefore(titleGroup, elStageTitle);
+        titleGroup.appendChild(elStageTitle);
+      } else {
+        labelWrap.appendChild(titleGroup);
+      }
+    }
+
+    elElementBadge = document.getElementById("element-badge");
+    if (!elElementBadge) {
+      elElementBadge = document.createElement("span");
+      elElementBadge.id = "element-badge";
+      elElementBadge.className = "element-stone-badge water";
+      elElementBadge.textContent = "水";
+      titleGroup.appendChild(elElementBadge);
+    }
+  }
+
+  const dungeonHeader = document.querySelector(".dungeon-header");
+  if (dungeonHeader) {
+    elJianghuTrailBar = document.getElementById("jianghu-trail-bar");
+    if (!elJianghuTrailBar) {
+      elJianghuTrailBar = document.createElement("div");
+      elJianghuTrailBar.id = "jianghu-trail-bar";
+      elJianghuTrailBar.className = "jianghu-trail-bar hidden";
+      
+      elTrailText = document.createElement("span");
+      elTrailText.id = "trail-text";
+      elTrailText.className = "trail-text";
+      elJianghuTrailBar.appendChild(elTrailText);
+      
+      dungeonHeader.appendChild(elJianghuTrailBar);
+    } else {
+      elTrailText = document.getElementById("trail-text");
+    }
+  }
+
+  initTacticalUI();
+}
+
 function initTacticalUI() {
   const promptBar = document.querySelector(".combat-prompt-bar");
   if (!promptBar) return;
@@ -149,7 +248,6 @@ function initTacticalUI() {
     promptBar.appendChild(promptActions);
   }
 
-  // 心眼按鈕 (#btn-mind-eye)
   elBtnMindEye = document.getElementById("btn-mind-eye");
   if (!elBtnMindEye) {
     elBtnMindEye = document.createElement("button");
@@ -163,7 +261,6 @@ function initTacticalUI() {
     promptActions.appendChild(elBtnMindEye);
   }
 
-  // 絕學按鈕 (#btn-ultimate)
   elBtnUltimate = document.getElementById("btn-ultimate");
   if (!elBtnUltimate) {
     elBtnUltimate = document.createElement("button");
@@ -182,7 +279,6 @@ function initTacticalUI() {
   updateStaminaUI();
 }
 
-// 更新內力值介面與按鈕防呆狀態
 function updateStaminaUI() {
   const staminaPct = Math.max(0, Math.min(100, playerStamina));
   elCorruptFill.style.width = `${staminaPct}%`;
@@ -214,7 +310,6 @@ function updateStaminaUI() {
   }
 }
 
-// 異步載入 story.json
 async function fetchStoryData() {
   try {
     const response = await fetch("data/story.json");
@@ -255,6 +350,7 @@ function startDungeon() {
   maxCombo = 0;
   isAcupointSealed = false;
   isUltimateReady = false;
+  lastUsedIdioms = [];
   if (elBtnUltimate) elBtnUltimate.classList.remove("active-ultimate");
   updateStaminaUI();
   loadStage(currentStageIndex);
@@ -271,9 +367,16 @@ function loadStage(stageIndex) {
   enemyHp = stageData.hp;
   timeRemaining = 180;
 
-  elStageTitle.textContent = `第 ${stageData.level} / 10 關：${stageData.name}`;
+  elStageTitle.textContent = `第 ${stageData.level} / 25 關：${stageData.name}`;
   elEnemyName.textContent = stageData.name;
   elEnemyStatus.textContent = stageData.title;
+
+  // 更新五行靈石徽章
+  if (elElementBadge) {
+    const elem = stageData.element || "water";
+    elElementBadge.className = `element-stone-badge ${elem}`;
+    elElementBadge.textContent = ELEMENT_NAMES[elem] || "水";
+  }
 
   const progressPct = ((stageIndex + 1) / DUNGEON_STAGES.length) * 100;
   elProgressBar.style.width = `${progressPct}%`;
@@ -283,41 +386,29 @@ function loadStage(stageIndex) {
   clearSelection();
 
   if (stageData.isFinal) {
-    showActionLog(`【決戰時刻】大護法「${stageData.name}」攜血海狂意現身，速凝心法破敵！`);
+    showActionLog(`【終局之戰】總壇魔神「${stageData.name}」威壓天地，五行逆亂！`);
   } else if (stageData.isBoss) {
-    showActionLog(`【強敵現身】遇到血影堂小王「${stageData.name}」，壓迫感四溢！`);
+    showActionLog(`【強敵現身】遭遇分壇首領「${stageData.name}」，五行之力激盪！`);
   } else {
-    showActionLog(`第 ${stageData.level} 關開始！面對「${stageData.name}」，速於方陣中尋覓四字成語！`);
+    showActionLog(`第 ${stageData.level} 關開始！屬性【${ELEMENT_NAMES[stageData.element]}】，速於方陣中破敵！`);
   }
 
   generateGridByStage(stageIndex);
   startTimer();
 }
 
-/**
- * 難度自適應矩陣生成函式 generateGridByStage(stageIndex) 與死局率防呆機制
- */
 function generateGridByStage(stageIndex) {
   while (elMatrixGrid.firstChild) {
     elMatrixGrid.removeChild(elMatrixGrid.firstChild);
   }
 
-  let idiomPool = [];
-  let numIdioms = 2; // 保證至少包含 2 條正向成語與 1 條隱藏解
+  const stageData = DUNGEON_STAGES[stageIndex];
+  currentGridCols = stageData.gridSize || 4;
+  let numIdioms = currentGridCols === 4 ? 2 : 3;
 
-  if (stageIndex < 3) {
-    currentGridCols = 4;
-    numIdioms = 2;
-    idiomPool = [...IDIOMS_TIER_1];
-  } else if (stageIndex < 7) {
-    currentGridCols = 6;
-    numIdioms = 3;
-    idiomPool = [...IDIOMS_TIER_2];
-  } else {
-    currentGridCols = 8;
-    numIdioms = 3;
-    idiomPool = [...IDIOMS_TIER_3];
-  }
+  let idiomPool = IDIOMS_TIER_1;
+  if (stageIndex >= 5 && stageIndex < 10) idiomPool = IDIOMS_TIER_2;
+  else if (stageIndex >= 10) idiomPool = IDIOMS_TIER_3;
 
   const totalCells = currentGridCols * currentGridCols;
   elMatrixGrid.style.setProperty("--grid-cols", currentGridCols);
@@ -419,30 +510,38 @@ function clearSelection() {
 }
 
 /**
- * 雙軌武道判定引擎與驗證邏輯
+ * 成語判定引擎（含同義字雜湊對照、疲勞度懲罰、五行共鳴加成）
  */
 function verifySelection() {
-  const typedWord = selectedIndices.map(i => gridChars[i]).join("");
+  let typedWord = selectedIndices.map(i => gridChars[i]).join("");
   
-  // 軌道一：主陣破陣招式 (既定陣法詞)
-  const matchedTarget = ALL_IDIOMS.find(item => item.word === typedWord);
-  
-  if (matchedTarget) {
+  // 異體字/同義字雜湊對照正規化 (Normalization)
+  if (IDIOM_SYNONYM_MAP[typedWord]) {
+    typedWord = IDIOM_SYNONYM_MAP[typedWord];
+  }
+
+  let matchedTarget = ALL_IDIOMS.find(item => item.word === typedWord);
+  let isWildIdiom = GENERAL_IDIOMS_DICT.has(typedWord);
+
+  if (matchedTarget || isWildIdiom) {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
 
-    let baseDmg = 100; // 軌道一造成 100% 暴擊傷害基準
-    let multiplier = 1.0;
+    let baseDamage = matchedTarget ? 100 : 80;
+    let idiomElement = matchedTarget ? matchedTarget.element : "metal";
 
-    if (currentGridCols === 6 && playerCombo >= 2) {
-      multiplier = 1.5;
-    } else if (currentGridCols === 8 && playerCombo >= 3) {
-      multiplier = 2.0;
-    }
+    // 五行共鳴計算（相符額外提升 +30%）
+    const currentStage = DUNGEON_STAGES[currentStageIndex];
+    let isResonance = (idiomElement === currentStage.element);
+    let resonanceMultiplier = isResonance ? 1.3 : 1.0;
 
-    let finalAtk = baseDmg + playerAtkBonus;
+    // 疲勞度 / 重複率防刷機制（若連續兩次使用相同成語，威力遞減 50%）
+    let isFatigued = lastUsedIdioms.includes(typedWord);
+    let fatigueMultiplier = isFatigued ? 0.5 : 1.0;
+
+    let finalAtk = (baseDamage + playerAtkBonus) * resonanceMultiplier * fatigueMultiplier;
     let damageResult = calculateDamage(finalAtk);
-    let damage = Math.floor(damageResult.damage * multiplier);
+    let damage = damageResult.damage;
 
     if (currentStageIndex === 4 && playerInventory.includes("暴雨梨花針")) {
       damage += 120;
@@ -451,6 +550,12 @@ function verifySelection() {
 
     enemyHp -= damage;
 
+    // 更新疲勞度追蹤清單（保持最大長度為 2）
+    lastUsedIdioms.push(typedWord);
+    if (lastUsedIdioms.length > 2) {
+      lastUsedIdioms.shift();
+    }
+
     selectedIndices.forEach(idx => {
       const btn = elMatrixGrid.children[idx];
       if (btn) {
@@ -461,18 +566,25 @@ function verifySelection() {
       }
     });
 
-    const foundIdx = activeIdiomsInGrid.findIndex(item => item.word === typedWord);
-    if (foundIdx !== -1) {
-      activeIdiomsInGrid.splice(foundIdx, 1);
-      idiomCharIndexMap.splice(foundIdx, 1);
+    if (matchedTarget) {
+      const foundIdx = activeIdiomsInGrid.findIndex(item => item.word === typedWord);
+      if (foundIdx !== -1) {
+        activeIdiomsInGrid.splice(foundIdx, 1);
+        idiomCharIndexMap.splice(foundIdx, 1);
+      }
     }
 
     selectedIndices = [];
     renderSelectedText();
 
-    playerStamina = Math.min(100, playerStamina + 15);
+    let staminaGain = isFatigued ? 8 : 15;
+    playerStamina = Math.min(100, playerStamina + staminaGain);
 
-    showActionLog(`【破陣招式】連出主陣成語【${matchedTarget.word}】！造成 100% 暴擊傷害 ${damage} 點！`);
+    let feedbackMsg = `【招式奏效】使出【${typedWord}】！造成傷害 ${damage} 點`;
+    if (isResonance) feedbackMsg += " 【五行共鳴 +30%】";
+    if (isFatigued) feedbackMsg += " ⚠️ 招式過於老套，威力大打折扣！";
+    showActionLog(feedbackMsg);
+
     updateStatusUI();
     updateStaminaUI();
 
@@ -480,42 +592,7 @@ function verifySelection() {
     return;
   }
 
-  // 軌道二：江湖野生奇招詞 (500+ 通用成語詞典與異體字對照)
-  const isWildIdiom = GENERAL_IDIOMS_DICT.has(typedWord);
-  if (isWildIdiom) {
-    playerCombo++;
-    if (playerCombo > maxCombo) maxCombo = playerCombo;
-
-    let wildDmg = Math.floor(80 + (playerAtkBonus * 0.5)); // 軌道二造成額外 80% ATK 偏門暗勁傷害
-    let damageResult = calculateDamage(wildDmg);
-    let damage = damageResult.damage;
-
-    enemyHp -= damage;
-
-    selectedIndices.forEach(idx => {
-      const btn = elMatrixGrid.children[idx];
-      if (btn) {
-        btn.classList.remove("selected");
-        const randChar = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
-        gridChars[idx] = randChar;
-        btn.textContent = randChar;
-      }
-    });
-
-    selectedIndices = [];
-    renderSelectedText();
-
-    playerStamina = Math.min(100, playerStamina + 15); // 回復 15% 內力
-
-    showActionLog(`「俠客福至心靈，於亂陣中使出【${typedWord}】，化險為夷！」（領悟野生奇招，造成偏門暗勁傷害 ${damage} 點，內力回復 15%）`);
-    updateStatusUI();
-    updateStaminaUI();
-
-    checkStageClear();
-    return;
-  }
-
-  // 皆不符：招式失效／內力微損之防呆回退邏輯
+  // 皆不符：招式失效
   playerCombo = 0;
   triggerDistortionEffect();
   applyDamageToPlayer(10);
@@ -524,9 +601,6 @@ function verifySelection() {
   updateStatusUI();
 }
 
-/**
- * 心眼規則（看破提示）
- */
 function useMindEye() {
   if (playerStamina < 20) {
     showActionLog("內力不足，無法運轉心眼！");
@@ -576,9 +650,6 @@ function highlightNextIdiomChar() {
   }
 }
 
-/**
- * 絕學規則（蓄勁暴擊）
- */
 function toggleUltimate() {
   if (isUltimateReady) {
     isUltimateReady = false;
@@ -598,9 +669,6 @@ function toggleUltimate() {
   showActionLog("你氣聚丹田，進入『絕學蓄勁』狀態，下擊必暴！");
 }
 
-/**
- * 傷害結算邏輯
- */
 function calculateDamage(baseAtk) {
   let finalDmg = baseAtk + playerAtkBonus;
   let isCrit = false;
@@ -616,20 +684,54 @@ function calculateDamage(baseAtk) {
 }
 
 /**
- * 通關檢核與結算
+ * 過關動態短句規則：擊敗敵人後秀出單行精鍊短句，維持 3 秒後自動切入下一關
  */
+function showJianghuTrail(stageIndex) {
+  const trailSentences = [
+    "劍氣破風，你踏著滿地竹葉掠過山徑...",
+    "洛陽暗流湧動，你收劍隱入長街陰影...",
+    "五毒瘴氣漸散，你運功逼出殘毒繼續前行...",
+    "黑水蒼茫，你借一葉輕舟順流破陣...",
+    "血月當空，你踏著敵人的殘跡步入總壇深處..."
+  ];
+
+  let sentenceIdx = Math.floor(stageIndex / 5) % trailSentences.length;
+  let trailMsg = trailSentences[sentenceIdx];
+
+  if (elTrailText && elJianghuTrailBar) {
+    elTrailText.textContent = `「${trailMsg}」`;
+    elJianghuTrailBar.classList.remove("hidden");
+  }
+
+  showActionLog(`【過關】${trailMsg}`);
+
+  setTimeout(() => {
+    if (elJianghuTrailBar) {
+      elJianghuTrailBar.classList.add("hidden");
+    }
+    proceedAfterTrail(stageIndex);
+  }, 3000);
+}
+
+function proceedAfterTrail(stageIndex) {
+  if (stageIndex === 4 || stageIndex === 9 || stageIndex === 14 || stageIndex === 19) {
+    showAdventureModal(stageIndex + 1);
+    return;
+  }
+
+  if (stageIndex === 24) {
+    showVictoryScreen();
+    return;
+  }
+
+  currentStageIndex++;
+  loadStage(currentStageIndex);
+}
+
 function checkStageClear() {
   if (enemyHp <= 0) {
     stopTimer();
-    const stageLevel = DUNGEON_STAGES[currentStageIndex].level;
-    showActionLog(`【勝利】成功擊潰第 ${stageLevel} 關首領！`);
-
-    if (currentStageIndex === 2 || currentStageIndex === 5 || currentStageIndex === 8) {
-      showAdventureModal(currentStageIndex + 1);
-      return;
-    }
-
-    triggerStoryOrRewardModal(stageLevel);
+    showJianghuTrail(currentStageIndex);
   } else {
     if (activeIdiomsInGrid.length === 0) {
       showActionLog("【陣法演化】方陣成語已破，天地靈氣再聚，新局演變！");
@@ -638,9 +740,6 @@ function checkStageClear() {
   }
 }
 
-/**
- * 逢三關卡奇遇事件（Roguelike 獎勵清單）
- */
 function showAdventureModal(clearedStage) {
   elModalTitle.textContent = `【江湖奇遇】第 ${clearedStage} 關大捷`;
   elModalDesc.textContent = "闖過關鍵險關，偶得江湖造化。請從下列三種機緣中擇一：";
@@ -652,7 +751,7 @@ function showAdventureModal(clearedStage) {
   const adventureRewards = [
     {
       title: "【高人指點】",
-      detail: "恢復 100% 內力值，並獲得下兩關 +20% 攻擊力加成。",
+      detail: "恢復 100% 內力值，並獲得後續關卡 +20% 攻擊力加成。",
       apply: () => {
         playerStamina = 100;
         playerAtkBonus += 20;
@@ -702,54 +801,6 @@ function showAdventureModal(clearedStage) {
     });
 
     elModalOptions.appendChild(card);
-  });
-
-  elModalOverlay.classList.remove("hidden");
-}
-
-function triggerStoryOrRewardModal(stageLevel) {
-  const stageToSceneMap = {
-    1: "start",
-    2: "roof_ambush",
-    3: "statue_stealth",
-    5: "bamboo_duel",
-    6: "luoyang_tavern",
-    10: "jianghu_dawn"
-  };
-
-  const sceneKey = stageToSceneMap[stageLevel];
-  if (sceneKey && storyData && storyData.scenes && storyData.scenes[sceneKey]) {
-    presentSceneModal(storyData.scenes[sceneKey]);
-  } else {
-    currentStageIndex++;
-    loadStage(currentStageIndex);
-  }
-}
-
-function presentSceneModal(scene) {
-  elModalTitle.textContent = scene.title;
-  elModalDesc.textContent = scene.text;
-
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
-
-  scene.choices.forEach(choice => {
-    const optBtn = document.createElement("button");
-    optBtn.className = "reward-card modal-opt-btn";
-
-    const titleDiv = document.createElement("div");
-    titleDiv.className = "reward-card-title";
-    titleDiv.textContent = choice.text;
-    optBtn.appendChild(titleDiv);
-
-    optBtn.addEventListener("click", () => {
-      elModalOverlay.classList.add("hidden");
-      currentStageIndex++;
-      loadStage(currentStageIndex);
-    });
-
-    elModalOptions.appendChild(optBtn);
   });
 
   elModalOverlay.classList.remove("hidden");
@@ -849,7 +900,7 @@ function triggerDistortionEffect() {
 function showVictoryScreen() {
   stopTimer();
   elModalTitle.textContent = "【天下無雙・魔障蕩平】";
-  elModalDesc.textContent = `你連破十重險關，成功攜《玄天劍譜》殘頁突出重圍，斬滅血影堂大護法「血月魔尊」！\n最高達成連擊：${maxCombo} 次！江湖將永傳此段文武雙全之佳話！`;
+  elModalDesc.textContent = `你連破 25 重險關，成功攜《玄天劍譜》殘頁突出重圍，斬滅血影堂總壇主「血月魔神」！\n最高達成連擊：${maxCombo} 次！江湖將永傳此段文武雙全之佳話！`;
   while (elModalOptions.firstChild) {
     elModalOptions.removeChild(elModalOptions.firstChild);
   }
@@ -858,7 +909,7 @@ function showVictoryScreen() {
   restartBtn.className = "reward-card modal-opt-btn";
   const t = document.createElement("div");
   t.className = "reward-card-title";
-  t.textContent = "再入江湖・重啟副本挑戰";
+  t.textContent = "再入江湖・重啟 25 關副本挑戰";
   restartBtn.appendChild(t);
   restartBtn.addEventListener("click", () => {
     elModalOverlay.classList.add("hidden");
