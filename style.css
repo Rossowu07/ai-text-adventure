@@ -179,7 +179,7 @@ body {
 }
 
 .corrupt-fill {
-  background: linear-gradient(90deg, #844cd9, #be4cd9);
+  background: linear-gradient(90deg, #4cd9e2, #4c8fd9);
 }
 
 .combat-versus {
@@ -329,6 +329,38 @@ body {
   transform: translateY(1px);
 }
 
+.btn-tactical {
+  background: linear-gradient(180deg, #1b263b 0%, #111827 100%);
+  border: 1px solid var(--accent-gold);
+  color: #e2b358;
+}
+
+.btn-tactical:hover:not(:disabled):not(.btn-disabled) {
+  background: linear-gradient(180deg, #27354f 0%, #1a2333 100%);
+  border-color: var(--accent-gold-light);
+  color: #fff;
+}
+
+.cost-tag {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  margin-left: 4px;
+  font-family: monospace;
+}
+
+.btn-tactical.active-ultimate {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 12px rgba(226, 179, 88, 0.8);
+  animation: ultimate-pulse 0.6s infinite alternate;
+  background: linear-gradient(180deg, #4a3512 0%, #261b05 100%);
+  color: #ffd175;
+}
+
+@keyframes ultimate-pulse {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.04); }
+}
+
 .btn-subtle {
   background: transparent;
   border: 1px solid #4a5472;
@@ -350,7 +382,7 @@ body {
 button:disabled {
   opacity: 0.4 !important;
   cursor: not-allowed !important;
-  filter: grayscale(100%) !important;
+  filter: grayscale(80%) !important;
   pointer-events: none;
 }
 
@@ -397,7 +429,6 @@ button:disabled {
   position: relative;
 }
 
-/* 關卡漸進字級規範：4x4 (1.75rem), 6x6 (1.45rem), 8x8 (1.25rem) */
 .matrix-grid .char-btn {
   font-size: 1.75rem;
   text-shadow: 1px 1px 2px rgba(40, 25, 10, 0.8), 0 0 1px #a6731e;
@@ -439,7 +470,6 @@ button:disabled {
   pointer-events: none;
 }
 
-/* 輔助特效：金光呼吸提示 */
 @keyframes hint-pulse {
   0% { box-shadow: 0 0 5px #e2b358; border-color: #ffd175; transform: scale(1); }
   50% { box-shadow: 0 0 18px #ffd175, 0 0 8px #fff; border-color: #fff; transform: scale(1.06); }
@@ -453,14 +483,12 @@ button:disabled {
   z-index: 2;
 }
 
-/* 輔助特效：干擾字刷淡 */
 .char-dimmed {
   opacity: 0.35;
   filter: grayscale(80%);
   transition: all 0.4s ease;
 }
 
-/* 走火入魔視覺干擾特效 */
 .screen-shake {
   animation: violent-shake 0.35s cubic-bezier(.36,.07,.19,.97) both;
 }
@@ -489,7 +517,7 @@ button:disabled {
   left: 0; 
   width: 100%; 
   height: 100%;
-  background: rgba(10, 11, 14, 0.85);
+  background: rgba(20, 23, 32, 0.95);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -611,6 +639,6 @@ button:disabled {
   }
   .matrix-grid[data-cols="8"] .char-btn,
   .matrix-grid.grid-cols-8 .char-btn {
-    font-size: 1.15rem; /* 手機端 8x8 保底 1.15rem 不低於此值 */
+    font-size: 1.15rem;
   }
 }
