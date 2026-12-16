@@ -21,7 +21,7 @@
       </div>
     </header>
 
-    <!-- 雙方對決與內息血條 -->
+    <!-- 雙方對決與內力血條 -->
     <section class="combatant-panel" aria-label="雙方狀態">
       <div class="combatant-card player-card">
         <div class="combatant-meta">
@@ -30,10 +30,10 @@
         </div>
         <div class="gauge-bar hp-bar"><div id="player-hp-bar" class="gauge-fill hp-fill" style="width: 100%;"></div></div>
         <div class="gauge-sub-row">
-          <span class="gauge-sub-label">內息紊亂（走火入魔）：</span>
-          <span id="corrupt-val" class="gauge-sub-val">0%</span>
+          <span class="gauge-sub-label">內力值：</span>
+          <span id="corrupt-val" class="gauge-sub-val">100%</span>
         </div>
-        <div class="gauge-bar corrupt-bar"><div id="corrupt-fill" class="gauge-fill corrupt-fill" style="width: 0%;"></div></div>
+        <div class="gauge-bar corrupt-bar"><div id="corrupt-fill" class="gauge-fill corrupt-fill" style="width: 100%;"></div></div>
       </div>
 
       <div class="combat-versus">
@@ -62,7 +62,7 @@
       </div>
     </section>
 
-    <!-- 戰況戰報與成語招式提示 -->
+    <!-- 戰況戰報與雙戰術操作 -->
     <section class="story-panel">
       <div class="combat-prompt-bar">
         <div class="prompt-left">
@@ -71,8 +71,8 @@
           <button id="btn-clear-selection" class="btn-subtle hidden">重選</button>
         </div>
         <div class="prompt-actions">
-          <button id="btn-hint" class="btn-wood">💡 提示 (<span id="hint-count">5</span>)</button>
-          <button id="btn-restart" class="btn-wood">🔄 重啟 (<span id="restart-count">5</span>)</button>
+          <button id="btn-mind-eye" class="btn-wood btn-tactical">👁️ 心眼 <span class="cost-tag">(耗內 20%)</span></button>
+          <button id="btn-ultimate" class="btn-wood btn-tactical">💥 絕學 <span class="cost-tag">(耗內 50%)</span></button>
         </div>
       </div>
       <div id="action-log" class="action-log">凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
