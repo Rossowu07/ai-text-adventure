@@ -8,6 +8,9 @@
 </head>
 <body>
   <main id="game-wrapper" class="game-container">
+    <!-- 警戒全螢幕覆蓋層 (方案 B 限時檢定警戒光效) -->
+    <div id="alert-overlay" class="alert-overlay hidden"></div>
+
     <!-- 副本頂部進度條與時間狀態 -->
     <header class="dungeon-header" aria-label="副本進度與時限">
       <div class="progress-section">
@@ -18,7 +21,11 @@
           </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
-        <!-- 新增：過關短句江湖行跡列 -->
+        <!-- 規格二：新增「巡檢令狀」入口 -->
+        <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0">
+          【江湖巡檢令：待發 (0/3)】
+        </div>
+        <!-- 過關短句江湖行跡列 -->
         <div id="jianghu-trail-bar" class="jianghu-trail-bar hidden">
           <span id="trail-text" class="trail-text"></span>
         </div>
@@ -90,7 +97,7 @@
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
 
-    <!-- 互動彈跳層（三選一獎勵／江湖奇遇／結算） -->
+    <!-- 互動彈跳層（三選一獎勵／江湖奇遇／結算／巡檢令狀捲軸） -->
     <div id="modal-overlay" class="modal-overlay hidden">
       <div class="modal-content">
         <h2 id="modal-title" class="modal-title"></h2>
