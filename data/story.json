@@ -64,6 +64,17 @@
       "text": "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開追兵，踏上通往洛陽城的官道。",
       "image": "assets/scenes/jianghu_dawn.jpg",
       "choices": []
+    },
+    "daily_patrol": {
+      "title": "江湖巡檢令：執行中",
+      "text": "六扇門頒布今日緝凶懸賞，方陣周遭似有殘墨迷局。速清陣中字盤，以證江湖威名。",
+      "image": "assets/scenes/start.jpg",
+      "choices": [
+        {
+          "text": "領命，即刻展開巡檢",
+          "next_scene": "start"
+        }
+      ]
     }
   }
 }
