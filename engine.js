@@ -7,7 +7,6 @@ const ELEMENT_META = {
 };
 
 const ALL_IDIOMS = [
-  // 水
   { word: "行雲流水", element: "water" },
   { word: "水落石出", element: "water" },
   { word: "滴水穿石", element: "water" },
@@ -16,7 +15,6 @@ const ALL_IDIOMS = [
   { word: "波瀾壯闊", element: "water" },
   { word: "驚濤駭浪", element: "water" },
   { word: "順水推舟", element: "water" },
-  // 火
   { word: "如火如荼", element: "fire" },
   { word: "星火燎原", element: "fire" },
   { word: "浴火重生", element: "fire" },
@@ -25,7 +23,6 @@ const ALL_IDIOMS = [
   { word: "烽火連天", element: "fire" },
   { word: "赴湯蹈火", element: "fire" },
   { word: "燈火輝煌", element: "fire" },
-  // 木
   { word: "生機勃勃", element: "wood" },
   { word: "枯木逢春", element: "wood" },
   { word: "移花接木", element: "wood" },
@@ -34,7 +31,6 @@ const ALL_IDIOMS = [
   { word: "百年樹人", element: "wood" },
   { word: "勢如破竹", element: "wood" },
   { word: "柳暗花明", element: "wood" },
-  // 金
   { word: "金石為開", element: "metal" },
   { word: "鐵血丹心", element: "metal" },
   { word: "刀光劍影", element: "metal" },
@@ -43,7 +39,6 @@ const ALL_IDIOMS = [
   { word: "披荊斬棘", element: "metal" },
   { word: "銳不可當", element: "metal" },
   { word: "劍拔弩張", element: "metal" },
-  // 土
   { word: "厚德載物", element: "earth" },
   { word: "天崩地裂", element: "earth" },
   { word: "穩如泰山", element: "earth" },
@@ -161,9 +156,12 @@ const PATROL_STORAGE_KEY = "wuxia_daily_patrol_v1";
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
-let gridMatrix = []; // 2D 陣列 [row][col]，儲存 { r, c, char, selected }
-let currentPath = [];    // 當前選取路徑 [{ r, c, char }]
-let currentTargetIdiom = ALL_IDIOMS[0];
+let gridMatrix = [];
+let currentPath = [];
+let currentStageAttrIdiom = "";
+let currentGenIdioms = [];
+let attrIdiomSolved = false;
+let genIdiomsSolvedCount = 0;
 let playerMaxHp = 100;
 let playerHp = 100;
 let playerMaxMana = 100;
@@ -343,7 +341,7 @@ function updateSceneImage(scene) {
   elSceneImage.src = imgPath;
 }
 
-function setActionLog(message, cssClass) {
+function logAction(message, cssClass) {
   if (!elActionLog) return;
   while (elActionLog.firstChild) {
     elActionLog.removeChild(elActionLog.firstChild);
@@ -483,14 +481,24 @@ function updateStatusUI() {
 function isAdjacent(r1, c1, r2, c2) {
   const rowDiff = Math.abs(r1 - r2);
   const colDiff = Math.abs(c1 - c2);
-  return (rowDiff <= 1 && colDiff <= 1) && !(rowDiff === 0 && colDiff === 0);
+  return (rowDiff + colDiff === 1);
 }
 
-function generateMatrixGrid(gridSize, element) {
-  const candidates = ALL_IDIOMS.filter(item => item.element === element);
-  const pool = candidates.length > 0 ? candidates : ALL_IDIOMS;
-  currentTargetIdiom = pool[Math.floor(Math.random() * pool.length)];
-  const idiomChars = currentTargetIdiom.word.split("");
+function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
+  if (resetStageFlags) {
+    attrIdiomSolved = false;
+    genIdiomsSolvedCount = 0;
+  }
+
+  const stageCandidates = ALL_IDIOMS.filter(item => item.element === element);
+  const stagePool = stageCandidates.length > 0 ? stageCandidates : ALL_IDIOMS;
+  currentStageAttrIdiom = stagePool[Math.floor(Math.random() * stagePool.length)].word;
+
+  const candidatePool = EXTRA_GENERAL_IDIOMS.map(item => item.word).filter(w => w !== currentStageAttrIdiom);
+  const shuffledGen = candidatePool.sort(() => Math.random() - 0.5);
+  currentGenIdioms = Array.from(new Set(shuffledGen.slice(0, 2)));
+
+  const idiomChars = currentStageAttrIdiom.split("");
 
   let success = false;
   let matrix = [];
@@ -513,15 +521,13 @@ function generateMatrixGrid(gridSize, element) {
     for (let step = 1; step < 4; step++) {
       const last = path[path.length - 1];
       const neighbors = [];
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = last.r + dr;
-          const nc = last.c + dc;
-          if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize) {
-            if (!path.some(p => p.r === nr && p.c === nc)) {
-              neighbors.push({ r: nr, c: nc });
-            }
+      const dirs = [{r:-1,c:0}, {r:1,c:0}, {r:0,c:-1}, {r:0,c:1}];
+      for (let i = 0; i < dirs.length; i++) {
+        const nr = last.r + dirs[i].r;
+        const nc = last.c + dirs[i].c;
+        if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize) {
+          if (!path.some(p => p.r === nr && p.c === nc)) {
+            neighbors.push({ r: nr, c: nc });
           }
         }
       }
@@ -542,7 +548,6 @@ function generateMatrixGrid(gridSize, element) {
     }
   }
 
-  // 如果隨機遊走多次未果，強制線性佈局保底
   if (!success) {
     matrix = [];
     for (let r = 0; r < gridSize; r++) {
@@ -557,7 +562,6 @@ function generateMatrixGrid(gridSize, element) {
     }
   }
 
-  // 填補其餘空格
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c < gridSize; c++) {
       if (!matrix[r][c].char) {
@@ -584,16 +588,22 @@ function renderGridBoard(matrix) {
     elMatrixGrid.parentElement.setAttribute("data-grid-size", String(gridSize));
   }
 
+  const lastSelected = currentPath.length > 0 ? currentPath[currentPath.length - 1] : null;
+
   matrix.forEach((rowArr, r) => {
     rowArr.forEach((tile, c) => {
       const tileDiv = document.createElement("div");
       tileDiv.className = "matrix-tile char-cell";
       if (tile.selected) {
         tileDiv.classList.add("selected");
+      } else if (lastSelected && isAdjacent(lastSelected.r, lastSelected.c, r, c)) {
+        tileDiv.classList.add("adjacent-guide");
+      } else if (lastSelected) {
+        tileDiv.classList.add("dimmed-tile");
       }
       tileDiv.textContent = tile.char;
-      tileDiv.dataset.r = String(r);
-      tileDiv.dataset.c = String(c);
+      tileDiv.dataset.row = String(r);
+      tileDiv.dataset.col = String(c);
       tileDiv.setAttribute("role", "button");
       tileDiv.setAttribute("tabindex", "0");
 
@@ -621,7 +631,6 @@ function handleTileInteraction(r, c) {
   const tile = gridMatrix[r][c];
   if (!tile) return;
 
-  // 點擊已選中的最後一個元素：回退一格
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (last.r === r && last.c === c) {
@@ -637,36 +646,32 @@ function handleTileInteraction(r, c) {
     }
   }
 
-  // 若已經選中 4 個字，忽略
   if (currentPath.length >= 4) return;
-
-  // 若已被選中但不是最後一個，忽略
   if (tile.selected) return;
 
-  // 檢查相鄰性
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (!isAdjacent(last.r, last.c, r, c)) {
-      // 非法相鄰反饋：震動與氣阻
-      const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
       let targetEl = null;
-      tiles.forEach(el => {
-        if (Number(el.dataset.r) === r && Number(el.dataset.c) === c) {
-          targetEl = el;
-        }
-      });
-      if (targetEl) {
-        targetEl.style.animation = "qi-blocked 0.25s ease";
-        setTimeout(() => {
-          if (targetEl) targetEl.style.animation = "";
-        }, 250);
+      if (elMatrixGrid) {
+        targetEl = elMatrixGrid.querySelector(`[data-row="${r}"][data-col="${c}"]`);
       }
-      setActionLog("氣脈不通，八荒步法不可逾距！", "log-elem-fire");
+      if (targetEl) {
+        targetEl.style.animation = "none";
+        void targetEl.offsetWidth;
+        targetEl.classList.add("tile-invalid-shake");
+        setTimeout(() => {
+          if (targetEl) {
+            targetEl.classList.remove("tile-invalid-shake");
+            targetEl.style.animation = "";
+          }
+        }, 300);
+      }
+      logAction("氣機受阻，僅能銜接上下左右正相鄰字格！", "log-elem-fire");
       return;
     }
   }
 
-  // 納入路徑
   tile.selected = true;
   currentPath.push({ r, c, char: tile.char });
   renderGridBoard(gridMatrix);
@@ -698,27 +703,24 @@ function applyDamageToPlayer(amount) {
 }
 
 function verifySelection() {
-  const formedWord = currentPath.map(item => item.char).join("");
-  const matchedElement = GENERAL_IDIOMS_MAP.get(formedWord);
+  const selectedWord = currentPath.map(pos => gridMatrix[pos.r][pos.c].char).join("");
+  const isAttrIdiom = (selectedWord === currentStageAttrIdiom);
+  const isGenIdiom = currentGenIdioms.includes(selectedWord);
+  const matchedElement = GENERAL_IDIOMS_MAP.get(selectedWord);
   const currentStage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
-  const meta = ELEMENT_META[currentStage.element] || ELEMENT_META.water;
 
   let damage = 0;
-  let logMsg = "";
   let logClass = "";
 
-  if (matchedElement) {
-    damage = 60 + playerBonusDmg;
-    playerCombo += 1;
+  if (isAttrIdiom) {
+    attrIdiomSolved = true;
+    playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    damage += Math.min(playerCombo - 1, 5) * 15;
+    damage = Math.round(45 * 1.5);
+    enemyHp = Math.max(0, enemyHp - damage);
 
-    let resonant = false;
-    if (matchedElement === currentStage.element) {
-      damage = Math.floor(damage * 1.5);
-      resonant = true;
-      showResonanceTag(`[${meta.label}氣共鳴 +50%]`);
-    }
+    let resonant = true;
+    showResonanceTag(`[${ELEMENT_META[currentStage.element].label}氣共鳴 +50%]`);
 
     let ultUsed = false;
     if (isUltimateReady) {
@@ -727,19 +729,41 @@ function verifySelection() {
       ultUsed = true;
     }
 
-    playerMana = Math.min(playerMaxMana, playerMana + 15);
-    logClass = `log-elem-${matchedElement}`;
-    logMsg = `成語【${formedWord}】${resonant ? "契合天候" : "發動招式"}${ultUsed ? "・絕學穿透" : ""}！造成 ${damage} 點氣勁傷害，回復 15% 內力！`;
+    logClass = `log-elem-${currentStage.element}`;
+    logAction(`【天候共鳴】參透本關${ELEMENT_META[currentStage.element].label}屬性殺招『${selectedWord}』${ultUsed ? "・絕學穿透" : ""}！引動天候氣勁爆發，重創敵方 ${damage} 點傷害！`, logClass);
+    generateMatrixGrid(currentStage.gridSize, currentStage.element, false);
+  } else if (isGenIdiom) {
+    genIdiomsSolvedCount++;
+    playerCombo++;
+    if (playerCombo > maxCombo) maxCombo = playerCombo;
+    damage = 30;
+    enemyHp = Math.max(0, enemyHp - damage);
+    playerMana = Math.min(100, playerMana + 25);
+    logClass = "log-elem-wood";
+    logAction(`【借力聚氣】悟出通用真言『${selectedWord}』！造成 ${damage} 點傷害，並藉真氣流轉凝神回氣，回復 25% 內力！`, logClass);
+    generateMatrixGrid(currentStage.gridSize, currentStage.element, false);
+  } else if (matchedElement) {
+    playerCombo++;
+    if (playerCombo > maxCombo) maxCombo = playerCombo;
+    if (matchedElement === currentStage.element) {
+      damage = 35;
+      logClass = `log-elem-${matchedElement}`;
+      logAction(`【氣勁相合】悟出成語『${selectedWord}』，同屬${ELEMENT_META[currentStage.element].label}相生，造成 ${damage} 點傷害！`, logClass);
+    } else {
+      damage = 20;
+      logClass = `log-elem-${matchedElement}`;
+      logAction(`【尋隙破招】悟出成語『${selectedWord}』，造成 ${damage} 點傷害！`, logClass);
+    }
+    enemyHp = Math.max(0, enemyHp - damage);
+    generateMatrixGrid(currentStage.gridSize, currentStage.element, false);
   } else {
     playerCombo = 0;
-    damage = 15;
+    damage = 0;
     applyDamageToPlayer(10);
     playerMana = Math.max(0, playerMana - 5);
-    logMsg = `「${formedWord}」步法散亂，扣減 5% 內力，遭受反噬損失 10 點氣血。`;
+    logAction(`【氣機逆流】氣息紊亂，『${selectedWord}』非武道成語，遭受內力反噬，損失 10 點氣血與 5% 內力！`, "log-elem-fire");
   }
 
-  enemyHp = Math.max(0, enemyHp - damage);
-  setActionLog(logMsg, logClass);
   updateStatusUI();
 
   if (playerHp <= 0) {
@@ -751,6 +775,14 @@ function verifySelection() {
     return;
   }
 
+  if (enemyHp <= 0 && !attrIdiomSolved) {
+    enemyHp = 1;
+    updateStatusUI();
+    logAction(`【護體真氣】敵方護體罡氣未破，氣血鎖於 1 點！須解開本關【${ELEMENT_META[currentStage.element].label}】屬性陣方能斬殺！`, "log-elem-fire");
+    clearSelection();
+    return;
+  }
+
   if (enemyHp <= 0) {
     currentPath = [];
     updateSlotsDisplay();
@@ -758,12 +790,7 @@ function verifySelection() {
     return;
   }
 
-  if (matchedElement) {
-    currentPath = [];
-    const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element);
-    renderGridBoard(newMatrix);
-    updateSlotsDisplay();
-  } else {
+  if (!isAttrIdiom && !isGenIdiom && !matchedElement) {
     clearSelection();
   }
 }
@@ -771,13 +798,13 @@ function verifySelection() {
 function useMindEye() {
   if (isStageEnded) return;
   if (playerMana < 20) {
-    setActionLog("內力不足 20%，無法運轉心眼。", "");
+    logAction("內力不足 20%，無法運轉心眼。", "");
     return;
   }
   playerMana -= 20;
   updateStatusUI();
 
-  const targetWord = currentTargetIdiom ? currentTargetIdiom.word : "";
+  const targetWord = currentStageAttrIdiom;
   const neededChars = targetWord.split("").slice(0, 2);
   const highlightedCoords = [];
 
@@ -802,7 +829,7 @@ function useMindEye() {
     const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
     highlightedCoords.forEach(coord => {
       tiles.forEach(tileEl => {
-        if (Number(tileEl.dataset.r) === coord.r && Number(tileEl.dataset.c) === coord.c) {
+        if (Number(tileEl.dataset.row) === coord.r && Number(tileEl.dataset.col) === coord.c) {
           tileEl.style.borderColor = "#ffd175";
           tileEl.style.boxShadow = "0 0 14px rgba(255, 209, 117, 0.9)";
         }
@@ -810,24 +837,24 @@ function useMindEye() {
     });
   }
 
-  setActionLog(`👁️ 心眼洞察：陣中藏有「${targetWord.slice(0, 2)}〇〇」之勢，首末字外圍金芒已現。`, "log-elem-metal");
+  logAction(`👁️ 心眼洞察：陣中藏有屬性殺招『${targetWord.slice(0, 2)}〇〇』之勢，首末字外圍金芒已現。`, "log-elem-metal");
 }
 
 function useUltimate() {
   if (isStageEnded) return;
   if (isUltimateReady) {
-    setActionLog("絕學已在蓄勢狀態，湊出成語即可施展 180% 穿透威力！", "log-elem-fire");
+    logAction("絕學已在蓄勢狀態，湊出成語即可施展 180% 穿透威力！", "log-elem-fire");
     return;
   }
   if (playerMana < 50) {
-    setActionLog("內力不足 50%，無法凝聚絕學。", "");
+    logAction("內力不足 50%，無法凝聚絕學。", "");
     return;
   }
   playerMana -= 50;
   isUltimateReady = true;
   updateStatusUI();
   flashOverlay("blue");
-  setActionLog("💥 絕學蓄勢完成！下一次成語命中將發動 180% 破陣穿透傷害。", "log-elem-fire");
+  logAction("💥 絕學蓄勢完成！下一次成語命中將發動 180% 破陣穿透傷害。", "log-elem-fire");
 }
 
 function showModal(title, desc, options) {
@@ -1014,11 +1041,11 @@ function startStage(index) {
   updateElementVisuals(stage.element);
   updateSceneImage(scene);
 
-  const matrix = generateMatrixGrid(stage.gridSize, stage.element);
+  const matrix = generateMatrixGrid(stage.gridSize, stage.element, true);
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  setActionLog(`凝神聚氣，在奇門方陣中八向相鄰連線四字成語破敵！`, "");
+  logAction(`凝神聚氣，在奇門方陣中四向相鄰連線四字成語破敵！`, "");
   startTimer();
 }
 
@@ -1071,14 +1098,13 @@ function bindEvents() {
     });
   }
 
-  // 雙操作模式支援：點擊 + 指標拖曳劃線
   if (elMatrixGrid) {
     elMatrixGrid.addEventListener("pointerdown", (e) => {
       if (isStageEnded) return;
       const target = e.target.closest(".matrix-tile");
       if (!target) return;
-      const r = Number(target.dataset.r);
-      const c = Number(target.dataset.c);
+      const r = Number(target.dataset.row);
+      const c = Number(target.dataset.col);
       isDragging = true;
       clearSelection();
       handleTileInteraction(r, c);
@@ -1090,8 +1116,8 @@ function bindEvents() {
       if (!elem) return;
       const target = elem.closest(".matrix-tile");
       if (!target) return;
-      const r = Number(target.dataset.r);
-      const c = Number(target.dataset.c);
+      const r = Number(target.dataset.row);
+      const c = Number(target.dataset.col);
       if (!isNaN(r) && !isNaN(c)) {
         handleTileInteraction(r, c);
       }
