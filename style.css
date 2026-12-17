@@ -69,7 +69,10 @@ body {
 
 .alert-red {
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   background: radial-gradient(circle, rgba(217, 76, 76, 0.2) 0%, transparent 70%);
   animation: pulse-red 1s infinite alternate;
@@ -78,15 +81,25 @@ body {
 
 .alert-blue {
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   background: radial-gradient(circle, rgba(76, 143, 217, 0.2) 0%, transparent 70%);
   animation: pulse-blue 1s infinite alternate;
   z-index: 999;
 }
 
-@keyframes pulse-red { from { opacity: 0.3; } to { opacity: 0.7; } }
-@keyframes pulse-blue { from { opacity: 0.3; } to { opacity: 0.7; } }
+@keyframes pulse-red {
+  from { opacity: 0.3; }
+  to { opacity: 0.7; }
+}
+
+@keyframes pulse-blue {
+  from { opacity: 0.3; }
+  to { opacity: 0.7; }
+}
 
 .dungeon-header {
   padding: 12px 18px;
@@ -296,6 +309,58 @@ body {
   color: var(--text-muted);
 }
 
+/* 方案A：秘籍殘句解密追蹤板 */
+.secret-idiom-board {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: rgba(20, 23, 32, 0.9);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.idiom-status-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  justify-content: space-around;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.idiom-badge {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: bold;
+  transition: all 0.3s ease;
+}
+
+.attr-unsolved {
+  color: var(--text-muted);
+  border: 1px dashed var(--border-color);
+}
+
+.attr-solved {
+  color: var(--accent-gold-light);
+  background: rgba(226, 179, 88, 0.15);
+  border: 1px solid var(--accent-gold);
+}
+
+.general-unsolved {
+  color: var(--text-muted);
+  border: 1px dashed transparent;
+}
+
+.general-solved {
+  color: var(--accent-green);
+  background: rgba(76, 217, 139, 0.15);
+  border: 1px solid var(--accent-green);
+}
+
 .combat-prompt-bar {
   position: sticky;
   bottom: 0;
@@ -458,7 +523,7 @@ body {
 }
 
 /* 宣紙石碑風格格子外觀 */
-.matrix-tile, .char-cell {
+.matrix-tile, .char-cell, .matrix-cell {
   position: relative;
   aspect-ratio: 1 / 1;
   display: flex;
@@ -469,17 +534,17 @@ body {
   border-radius: 6px;
   box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5);
   cursor: pointer;
-  transition: transform 0.1s ease, border-color 0.2s, box-shadow 0.2s;
+  transition: transform 0.15s ease, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
   color: #d1d6e6;
   font-weight: 700;
   font-size: 1.6rem;
 }
 
 /* 依網格大小自適應字級與圓角 */
-[data-grid-size="4"] .matrix-tile, [data-grid-size="4"] .char-cell { font-size: 1.6rem; border-radius: 8px; }
-[data-grid-size="5"] .matrix-tile, [data-grid-size="5"] .char-cell { font-size: 1.4rem; border-radius: 6px; }
-[data-grid-size="6"] .matrix-tile, [data-grid-size="6"] .char-cell { font-size: 1.25rem; border-radius: 5px; }
-[data-grid-size="8"] .matrix-tile, [data-grid-size="8"] .char-cell {
+[data-grid-size="4"] .matrix-tile, [data-grid-size="4"] .char-cell, [data-grid-size="4"] .matrix-cell { font-size: 1.6rem; border-radius: 8px; }
+[data-grid-size="5"] .matrix-tile, [data-grid-size="5"] .char-cell, [data-grid-size="5"] .matrix-cell { font-size: 1.4rem; border-radius: 6px; }
+[data-grid-size="6"] .matrix-tile, [data-grid-size="6"] .char-cell, [data-grid-size="6"] .matrix-cell { font-size: 1.25rem; border-radius: 5px; }
+[data-grid-size="8"] .matrix-tile, [data-grid-size="8"] .char-cell, [data-grid-size="8"] .matrix-cell {
   font-size: 1.05rem;
   border-width: 1px;
   border-color: #293145;
@@ -487,7 +552,7 @@ body {
 }
 
 /* 選取與劍意漸層狀態 */
-.matrix-tile.selected, .char-cell.selected {
+.matrix-tile.selected, .char-cell.selected, .matrix-cell.selected {
   background: linear-gradient(135deg, #1b3a5c 0%, #2e6296 100%);
   border-color: #64b5f6;
   color: #ffffff;
@@ -495,19 +560,47 @@ body {
   transform: scale(0.95);
 }
 
-.matrix-tile.flip-hide {
+/* 可選取的正相鄰字格光暈特效 */
+.matrix-cell.legal-next, .matrix-tile.legal-next, .char-cell.legal-next {
+  border-color: var(--accent-gold-light);
+  box-shadow: 0 0 12px var(--accent-gold-light);
+  animation: pulse-gold 1s infinite alternate;
+  z-index: 2;
+}
+
+/* 非相鄰字格沉寂狀態 */
+.matrix-cell.dimmed, .matrix-tile.dimmed, .char-cell.dimmed {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+@keyframes pulse-gold {
+  from {
+    transform: scale(1);
+    box-shadow: 0 0 6px var(--accent-gold-light);
+  }
+  to {
+    transform: scale(1.03);
+    box-shadow: 0 0 14px var(--accent-gold-light);
+  }
+}
+
+.matrix-tile.flip-hide, .matrix-cell.flip-hide {
   transform: rotateY(90deg) scale(0.95);
   opacity: 0.2;
 }
 
-.matrix-tile.flip-show {
+.matrix-tile.flip-show, .matrix-cell.flip-show {
   transform: rotateY(0deg) scale(1);
   opacity: 1;
 }
 
 .modal-overlay {
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   background: rgba(20, 23, 32, 0.95);
   display: flex;
   align-items: center;
