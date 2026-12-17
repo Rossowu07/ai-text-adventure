@@ -7,7 +7,6 @@ const ELEMENT_META = {
 };
 
 const ALL_IDIOMS = [
-  // 水
   { word: "行雲流水", element: "water" },
   { word: "水落石出", element: "water" },
   { word: "滴水穿石", element: "water" },
@@ -16,7 +15,6 @@ const ALL_IDIOMS = [
   { word: "波瀾壯闊", element: "water" },
   { word: "驚濤駭浪", element: "water" },
   { word: "順水推舟", element: "water" },
-  // 火
   { word: "如火如荼", element: "fire" },
   { word: "星火燎原", element: "fire" },
   { word: "浴火重生", element: "fire" },
@@ -25,7 +23,6 @@ const ALL_IDIOMS = [
   { word: "烽火連天", element: "fire" },
   { word: "赴湯蹈火", element: "fire" },
   { word: "燈火輝煌", element: "fire" },
-  // 木
   { word: "生機勃勃", element: "wood" },
   { word: "枯木逢春", element: "wood" },
   { word: "移花接木", element: "wood" },
@@ -34,7 +31,6 @@ const ALL_IDIOMS = [
   { word: "百年樹人", element: "wood" },
   { word: "勢如破竹", element: "wood" },
   { word: "柳暗花明", element: "wood" },
-  // 金
   { word: "金石為開", element: "metal" },
   { word: "鐵血丹心", element: "metal" },
   { word: "刀光劍影", element: "metal" },
@@ -43,7 +39,6 @@ const ALL_IDIOMS = [
   { word: "披荊斬棘", element: "metal" },
   { word: "銳不可當", element: "metal" },
   { word: "劍拔弩張", element: "metal" },
-  // 土
   { word: "厚德載物", element: "earth" },
   { word: "天崩地裂", element: "earth" },
   { word: "穩如泰山", element: "earth" },
@@ -161,9 +156,14 @@ const PATROL_STORAGE_KEY = "wuxia_daily_patrol_v1";
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
-let gridMatrix = []; // 2D 陣列 [row][col]，儲存 { r, c, char, selected }
-let currentPath = [];    // 當前選取路徑 [{ r, c, char }]
-let currentTargetIdiom = ALL_IDIOMS[0];
+let gridMatrix = []; 
+let currentPath = [];    
+let currentAttrIdiom = ALL_IDIOMS[0];
+let currentGenIdioms = [];
+let attrIdiomSolved = false;
+let genIdiomsSolvedCount = 0;
+let totalGenIdiomsNeeded = 1;
+
 let playerMaxHp = 100;
 let playerHp = 100;
 let playerMaxMana = 100;
@@ -203,6 +203,8 @@ let elSceneImage;
 let elImagePlaceholder;
 let elClimateIndicator;
 let elClimateDesc;
+let elAttrTextState;
+let elGenTextState;
 let elSlotsWrapper;
 let elResonanceTag;
 let elBtnClear;
@@ -237,6 +239,8 @@ function initDomRefs() {
   elImagePlaceholder = document.getElementById("image-placeholder");
   elClimateIndicator = document.getElementById("prompt-element-indicator");
   elClimateDesc = document.getElementById("climate-effect-desc");
+  elAttrTextState = document.getElementById("attr-text-state");
+  elGenTextState = document.getElementById("gen-text-state");
   elSlotsWrapper = document.getElementById("selected-char-slots");
   elResonanceTag = document.getElementById("resonance-tag");
   elBtnClear = document.getElementById("btn-clear-selection");
@@ -285,11 +289,7 @@ function savePatrolProgress(count) {
 
 function updatePatrolBanner() {
   if (!elPatrolBanner) return;
-  if (patrolCount >= 3) {
-    elPatrolBanner.textContent = "【江湖巡檢令：已完成 (3/3)】";
-  } else {
-    elPatrolBanner.textContent = `【江湖巡檢令：待發 (${patrolCount}/3)】`;
-  }
+  elPatrolBanner.textContent = patrolCount >= 3 ? "【江湖巡檢令：已完成 (3/3)】" : `【江湖巡檢令：待發 (${patrolCount}/3)】`;
 }
 
 async function loadStoryData() {
@@ -345,9 +345,7 @@ function updateSceneImage(scene) {
 
 function setActionLog(message, cssClass) {
   if (!elActionLog) return;
-  while (elActionLog.firstChild) {
-    elActionLog.removeChild(elActionLog.firstChild);
-  }
+  elActionLog.replaceChildren();
   const span = document.createElement("span");
   span.textContent = message;
   if (cssClass) span.className = cssClass;
@@ -456,6 +454,27 @@ function updateElementVisuals(element) {
   }
 }
 
+function updatePuzzleStatusUI() {
+  if (elAttrTextState) {
+    if (attrIdiomSolved) {
+      elAttrTextState.textContent = `已破譯 (${currentAttrIdiom.word}) ✨`;
+      elAttrTextState.style.color = "var(--accent-gold-light)";
+    } else {
+      elAttrTextState.textContent = `未解 (150% 殺招)`;
+      elAttrTextState.style.color = "var(--text-muted)";
+    }
+  }
+  if (elGenTextState) {
+    if (genIdiomsSolvedCount >= totalGenIdiomsNeeded) {
+      elGenTextState.textContent = `已解 ${genIdiomsSolvedCount}/${totalGenIdiomsNeeded} (可回內 25%) ✨`;
+      elGenTextState.style.color = "var(--accent-green)";
+    } else {
+      elGenTextState.textContent = `未解 ${genIdiomsSolvedCount}/${totalGenIdiomsNeeded} (可回內 25%)`;
+      elGenTextState.style.color = "var(--text-muted)";
+    }
+  }
+}
+
 function updateStatusUI() {
   const stage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
   const progressPct = Math.round(((currentStageIndex + 1) / DUNGEON_STAGES.length) * 100);
@@ -477,25 +496,53 @@ function updateStatusUI() {
       elComboBadge.classList.add("hidden");
     }
   }
+  updatePuzzleStatusUI();
   syncDangerOverlay();
 }
 
-function isAdjacent(r1, c1, r2, c2) {
-  const rowDiff = Math.abs(r1 - r2);
-  const colDiff = Math.abs(c1 - c2);
-  return (rowDiff <= 1 && colDiff <= 1) && !(rowDiff === 0 && colDiff === 0);
+// 嚴格四向相鄰檢核（曼哈頓距離 === 1）
+function isStrictAdjacent(r1, c1, r2, c2) {
+  return Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1;
 }
 
+function getAdjacentCoords(r, c, gridSize) {
+  const dirs = [
+    { r: -1, c: 0 },
+    { r: 1, c: 0 },
+    { r: 0, c: -1 },
+    { r: 0, c: 1 }
+  ];
+  const list = [];
+  dirs.forEach(d => {
+    const nr = r + d.r;
+    const nc = c + d.c;
+    if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize) {
+      list.push({ r: nr, c: nc });
+    }
+  });
+  return list;
+}
+
+// 方案 A：每關埋設 1 個屬性成語 + 1~2 個通用成語
 function generateMatrixGrid(gridSize, element) {
-  const candidates = ALL_IDIOMS.filter(item => item.element === element);
-  const pool = candidates.length > 0 ? candidates : ALL_IDIOMS;
-  currentTargetIdiom = pool[Math.floor(Math.random() * pool.length)];
-  const idiomChars = currentTargetIdiom.word.split("");
+  const attrCandidates = ALL_IDIOMS.filter(item => item.element === element);
+  currentAttrIdiom = attrCandidates.length > 0 ? attrCandidates[Math.floor(Math.random() * attrCandidates.length)] : ALL_IDIOMS[0];
+  
+  totalGenIdiomsNeeded = gridSize >= 6 ? 2 : 1;
+  currentGenIdioms = [];
+  const genPool = EXTRA_GENERAL_IDIOMS.filter(item => item.element !== element);
+  for (let i = 0; i < totalGenIdiomsNeeded; i++) {
+    const genItem = genPool[Math.floor(Math.random() * genPool.length)] || ALL_IDIOMS[1];
+    currentGenIdioms.push(genItem);
+  }
 
-  let success = false;
+  attrIdiomSolved = false;
+  genIdiomsSolvedCount = 0;
+
   let matrix = [];
+  let success = false;
 
-  for (let attempt = 0; attempt < 200; attempt++) {
+  for (let attempt = 0; attempt < 300; attempt++) {
     matrix = [];
     for (let r = 0; r < gridSize; r++) {
       const rowArr = [];
@@ -505,44 +552,56 @@ function generateMatrixGrid(gridSize, element) {
       matrix.push(rowArr);
     }
 
-    const startR = Math.floor(Math.random() * gridSize);
-    const startC = Math.floor(Math.random() * gridSize);
-    const path = [{ r: startR, c: startC }];
-    let pathFailed = false;
+    let failedPlace = false;
+    const idiomsToPlace = [currentAttrIdiom.word, ...currentGenIdioms.map(g => g.word)];
 
-    for (let step = 1; step < 4; step++) {
-      const last = path[path.length - 1];
-      const neighbors = [];
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = last.r + dr;
-          const nc = last.c + dc;
-          if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize) {
-            if (!path.some(p => p.r === nr && p.c === nc)) {
-              neighbors.push({ r: nr, c: nc });
-            }
+    for (const idiomStr of idiomsToPlace) {
+      const chars = idiomStr.split("");
+      let placedOne = false;
+
+      for (let subAttempt = 0; subAttempt < 50; subAttempt++) {
+        const startR = Math.floor(Math.random() * gridSize);
+        const startC = Math.floor(Math.random() * gridSize);
+        if (matrix[startR][startC].char !== "") continue;
+
+        const path = [{ r: startR, c: startC }];
+        let pathOk = true;
+
+        for (let i = 1; i < 4; i++) {
+          const last = path[path.length - 1];
+          const adj = getAdjacentCoords(last.r, last.c, gridSize).filter(
+            p => matrix[p.r][p.c].char === "" && !path.some(pt => pt.r === p.r && pt.c === p.c)
+          );
+          if (adj.length === 0) {
+            pathOk = false;
+            break;
           }
+          const nextCell = adj[Math.floor(Math.random() * adj.length)];
+          path.push(nextCell);
+        }
+
+        if (pathOk && path.length === 4) {
+          for (let i = 0; i < 4; i++) {
+            matrix[path[i].r][path[i].c].char = chars[i];
+          }
+          placedOne = true;
+          break;
         }
       }
-      if (neighbors.length === 0) {
-        pathFailed = true;
+
+      if (!placedOne) {
+        failedPlace = true;
         break;
       }
-      const nextCell = neighbors[Math.floor(Math.random() * neighbors.length)];
-      path.push(nextCell);
     }
 
-    if (!pathFailed && path.length === 4) {
-      for (let i = 0; i < 4; i++) {
-        matrix[path[i].r][path[i].c].char = idiomChars[i];
-      }
+    if (!failedPlace) {
       success = true;
       break;
     }
   }
 
-  // 如果隨機遊走多次未果，強制線性佈局保底
+  // 保底填充
   if (!success) {
     matrix = [];
     for (let r = 0; r < gridSize; r++) {
@@ -552,17 +611,16 @@ function generateMatrixGrid(gridSize, element) {
       }
       matrix.push(rowArr);
     }
+    const fallbackChars = currentAttrIdiom.word.split("");
     for (let i = 0; i < 4; i++) {
-      matrix[0][i].char = idiomChars[i];
+      matrix[0][i].char = fallbackChars[i];
     }
   }
 
-  // 填補其餘空格
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c < gridSize; c++) {
       if (!matrix[r][c].char) {
-        const randChar = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
-        matrix[r][c].char = randChar;
+        matrix[r][c].char = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
       }
     }
   }
@@ -574,14 +632,23 @@ function renderGridBoard(matrix) {
   gridMatrix = matrix;
   if (!elMatrixGrid) return;
 
-  while (elMatrixGrid.firstChild) {
-    elMatrixGrid.removeChild(elMatrixGrid.firstChild);
-  }
+  elMatrixGrid.replaceChildren();
 
   const gridSize = matrix.length;
   elMatrixGrid.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
   if (elMatrixGrid.parentElement) {
     elMatrixGrid.parentElement.setAttribute("data-grid-size", String(gridSize));
+  }
+
+  // 計算合法正相鄰指引
+  let validAdjacentCoords = new Set();
+  if (currentPath.length > 0) {
+    const last = currentPath[currentPath.length - 1];
+    getAdjacentCoords(last.r, last.c, gridSize).forEach(p => {
+      if (!gridMatrix[p.r][p.c].selected) {
+        validAdjacentCoords.add(`${p.r},${p.c}`);
+      }
+    });
   }
 
   matrix.forEach((rowArr, r) => {
@@ -590,7 +657,14 @@ function renderGridBoard(matrix) {
       tileDiv.className = "matrix-tile char-cell";
       if (tile.selected) {
         tileDiv.classList.add("selected");
+      } else if (currentPath.length > 0) {
+        if (validAdjacentCoords.has(`${r},${c}`)) {
+          tileDiv.classList.add("adjacent-guide");
+        } else {
+          tileDiv.classList.add("dimmed-cell");
+        }
       }
+
       tileDiv.textContent = tile.char;
       tileDiv.dataset.r = String(r);
       tileDiv.dataset.c = String(c);
@@ -621,7 +695,7 @@ function handleTileInteraction(r, c) {
   const tile = gridMatrix[r][c];
   if (!tile) return;
 
-  // 點擊已選中的最後一個元素：回退一格
+  // 點擊已選中的最後一格：回退
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (last.r === r && last.c === c) {
@@ -637,17 +711,13 @@ function handleTileInteraction(r, c) {
     }
   }
 
-  // 若已經選中 4 個字，忽略
   if (currentPath.length >= 4) return;
-
-  // 若已被選中但不是最後一個，忽略
   if (tile.selected) return;
 
-  // 檢查相鄰性
+  // 規格一：嚴格四向相鄰檢核（曼哈頓距離）
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
-    if (!isAdjacent(last.r, last.c, r, c)) {
-      // 非法相鄰反饋：震動與氣阻
+    if (!isStrictAdjacent(last.r, last.c, r, c)) {
       const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
       let targetEl = null;
       tiles.forEach(el => {
@@ -661,12 +731,11 @@ function handleTileInteraction(r, c) {
           if (targetEl) targetEl.style.animation = "";
         }, 250);
       }
-      setActionLog("氣脈不通，八荒步法不可逾距！", "log-elem-fire");
+      setActionLog("氣機受阻！僅限正相鄰（上下左右）步法循行。", "log-elem-fire");
       return;
     }
   }
 
-  // 納入路徑
   tile.selected = true;
   currentPath.push({ r, c, char: tile.char });
   renderGridBoard(gridMatrix);
@@ -699,27 +768,28 @@ function applyDamageToPlayer(amount) {
 
 function verifySelection() {
   const formedWord = currentPath.map(item => item.char).join("");
-  const matchedElement = GENERAL_IDIOMS_MAP.get(formedWord);
   const currentStage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
   const meta = ELEMENT_META[currentStage.element] || ELEMENT_META.water;
 
   let damage = 0;
   let logMsg = "";
   let logClass = "";
+  let isTargetMatched = false;
 
-  if (matchedElement) {
-    damage = 60 + playerBonusDmg;
+  const isAttrIdiom = (formedWord === currentAttrIdiom.word);
+  const isGenIdiom = currentGenIdioms.some(g => g.word === formedWord);
+
+  if (isAttrIdiom) {
+    isTargetMatched = true;
+    if (!attrIdiomSolved) {
+      attrIdiomSolved = true;
+    }
+    damage = Math.floor((80 + playerBonusDmg) * 1.5);
     playerCombo += 1;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
     damage += Math.min(playerCombo - 1, 5) * 15;
 
-    let resonant = false;
-    if (matchedElement === currentStage.element) {
-      damage = Math.floor(damage * 1.5);
-      resonant = true;
-      showResonanceTag(`[${meta.label}氣共鳴 +50%]`);
-    }
-
+    showResonanceTag(`[${meta.label}屬性暴擊 150%]`);
     let ultUsed = false;
     if (isUltimateReady) {
       damage = Math.floor(damage * 1.8);
@@ -727,15 +797,41 @@ function verifySelection() {
       ultUsed = true;
     }
 
-    playerMana = Math.min(playerMaxMana, playerMana + 15);
-    logClass = `log-elem-${matchedElement}`;
-    logMsg = `成語【${formedWord}】${resonant ? "契合天候" : "發動招式"}${ultUsed ? "・絕學穿透" : ""}！造成 ${damage} 點氣勁傷害，回復 15% 內力！`;
+    logClass = `log-elem-${currentStage.element}`;
+    logMsg = `命中屬性成語【${formedWord}】${ultUsed ? "・絕學穿透" : ""}！造成 150% 剋制殺招，破陣在望！`;
+
+  } else if (isGenIdiom) {
+    isTargetMatched = true;
+    genIdiomsSolvedCount = Math.min(totalGenIdiomsNeeded, genIdiomsSolvedCount + 1);
+    damage = 60 + playerBonusDmg;
+    playerCombo += 1;
+    if (playerCombo > maxCombo) maxCombo = playerCombo;
+
+    // 副目標（通用成語）獎勵：回復 25% 內力並獲得 1 層護盾（回血或減傷）
+    playerMana = Math.min(playerMaxMana, playerMana + 25);
+    playerHp = Math.min(playerMaxHp, playerHp + 15);
+
+    logClass = "log-elem-wood";
+    logMsg = `命中通用真言【${formedWord}】！凝神回氣：回復 25% 內力與 15 點氣血！`;
+
   } else {
-    playerCombo = 0;
-    damage = 15;
-    applyDamageToPlayer(10);
-    playerMana = Math.max(0, playerMana - 5);
-    logMsg = `「${formedWord}」步法散亂，扣減 5% 內力，遭受反噬損失 10 點氣血。`;
+    // 檢查是否為資料庫內其他成語
+    const matchedElement = GENERAL_IDIOMS_MAP.get(formedWord);
+    if (matchedElement) {
+      isTargetMatched = true;
+      damage = 70 + playerBonusDmg;
+      playerCombo += 1;
+      if (playerCombo > maxCombo) maxCombo = playerCombo;
+      playerMana = Math.min(playerMaxMana, playerMana + 20);
+      logClass = `log-elem-${matchedElement}`;
+      logMsg = `尋獲江湖殘句【${formedWord}】！造成 80% 基礎傷害，回補 20% 內力。`;
+    } else {
+      playerCombo = 0;
+      damage = 15;
+      applyDamageToPlayer(10);
+      playerMana = Math.max(0, playerMana - 5);
+      logMsg = `「${formedWord}」步法散亂，氣機受損，遭受反噬損失 10 點氣血。`;
+    }
   }
 
   enemyHp = Math.max(0, enemyHp - damage);
@@ -751,14 +847,19 @@ function verifySelection() {
     return;
   }
 
-  if (enemyHp <= 0) {
+  // 破關條件檢核：必須命中屬性成語且敵方血量歸零，或敵方血量歸零且屬性成語已解
+  if (enemyHp <= 0 && attrIdiomSolved) {
     currentPath = [];
     updateSlotsDisplay();
     checkStageClear();
     return;
+  } else if (enemyHp <= 0 && !attrIdiomSolved) {
+    // 若敵方血光但未解屬性成語，鎖血至 1 並提示
+    enemyHp = 1;
+    setActionLog(`敵方護體罡氣未破！必須解開屬性殘句【${currentAttrIdiom.word}】方能斬敵！`, "log-elem-fire");
   }
 
-  if (matchedElement) {
+  if (isTargetMatched) {
     currentPath = [];
     const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element);
     renderGridBoard(newMatrix);
@@ -777,7 +878,7 @@ function useMindEye() {
   playerMana -= 20;
   updateStatusUI();
 
-  const targetWord = currentTargetIdiom ? currentTargetIdiom.word : "";
+  const targetWord = currentAttrIdiom ? currentAttrIdiom.word : "";
   const neededChars = targetWord.split("").slice(0, 2);
   const highlightedCoords = [];
 
@@ -810,7 +911,7 @@ function useMindEye() {
     });
   }
 
-  setActionLog(`👁️ 心眼洞察：陣中藏有「${targetWord.slice(0, 2)}〇〇」之勢，首末字外圍金芒已現。`, "log-elem-metal");
+  setActionLog(`👁️ 心眼洞察：屬性殘句【${targetWord}】起手兩字已現金芒，速循正相鄰步法！`, "log-elem-metal");
 }
 
 function useUltimate() {
@@ -840,9 +941,7 @@ function showModal(title, desc, options) {
   elModalDesc.style.marginBottom = "16px";
   elModalDesc.style.color = "#e6e8ef";
 
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
+  elModalOptions.replaceChildren();
   elModalOptions.style.display = "flex";
   elModalOptions.style.flexDirection = "column";
   elModalOptions.style.gap = "8px";
@@ -893,7 +992,7 @@ function showDefeatModal(reason) {
 }
 
 function checkStageClear() {
-  if (enemyHp > 0) return;
+  if (enemyHp > 0 || !attrIdiomSolved) return;
   isStageEnded = true;
   stopTimer();
 
@@ -928,7 +1027,7 @@ function checkStageClear() {
   if (isRewardStage) {
     showModal(
       `✨ 第 ${stage.stage} 關奇遇突破・心法三選一`,
-      `${scene.text}\n擊破強敵後，你拾得三卷武道秘笈，請擇一修習：`,
+      `${scene.text}\n擊破強敵后，你拾得三卷武道秘笈，請擇一修習：`,
       [
         {
           label: "【金瘡歸元】氣血上限 +20 並回滿氣血",
@@ -1018,7 +1117,7 @@ function startStage(index) {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  setActionLog(`凝神聚氣，在奇門方陣中八向相鄰連線四字成語破敵！`, "");
+  setActionLog(`凝神聚氣，在奇門方陣中嚴格正相鄰尋覓四字成語，發動氣勁破敵！`, "");
   startTimer();
 }
 
@@ -1071,7 +1170,6 @@ function bindEvents() {
     });
   }
 
-  // 雙操作模式支援：點擊 + 指標拖曳劃線
   if (elMatrixGrid) {
     elMatrixGrid.addEventListener("pointerdown", (e) => {
       if (isStageEnded) return;

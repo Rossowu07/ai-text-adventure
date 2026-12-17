@@ -445,7 +445,6 @@ body {
 
 .matrix-container { padding: 12px 18px 20px; background-color: #0e1017; }
 
-/* CSS 變數聯動動態網格規格 (SPEC-2025-DEV-004) */
 .matrix-grid {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), 1fr);
@@ -457,7 +456,6 @@ body {
   touch-action: none;
 }
 
-/* 宣紙石碑風格格子外觀 */
 .matrix-tile, .char-cell {
   position: relative;
   aspect-ratio: 1 / 1;
@@ -475,7 +473,6 @@ body {
   font-size: 1.6rem;
 }
 
-/* 依網格大小自適應字級與圓角 */
 [data-grid-size="4"] .matrix-tile, [data-grid-size="4"] .char-cell { font-size: 1.6rem; border-radius: 8px; }
 [data-grid-size="5"] .matrix-tile, [data-grid-size="5"] .char-cell { font-size: 1.4rem; border-radius: 6px; }
 [data-grid-size="6"] .matrix-tile, [data-grid-size="6"] .char-cell { font-size: 1.25rem; border-radius: 5px; }
@@ -486,13 +483,37 @@ body {
   border-radius: 4px;
 }
 
-/* 選取與劍意漸層狀態 */
 .matrix-tile.selected, .char-cell.selected {
   background: linear-gradient(135deg, #1b3a5c 0%, #2e6296 100%);
   border-color: #64b5f6;
   color: #ffffff;
   box-shadow: 0 0 10px rgba(76, 143, 217, 0.8);
   transform: scale(0.95);
+}
+
+/* 方案 A 專屬：四向相鄰動態指引與暗化樣式 */
+.matrix-tile.adjacent-guide {
+  border-color: var(--accent-gold-light);
+  box-shadow: 0 0 12px var(--accent-gold-light);
+  animation: pulse-glow 1.2s infinite alternate;
+}
+
+.matrix-tile.dimmed-cell {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+@keyframes pulse-glow {
+  from { box-shadow: 0 0 6px var(--accent-gold-light); border-color: rgba(255, 209, 117, 0.5); }
+  to { box-shadow: 0 0 16px var(--accent-gold-light); border-color: var(--accent-gold-light); }
+}
+
+@keyframes qi-blocked {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-4px); border-color: var(--accent-red); }
+  50% { transform: translateX(4px); border-color: var(--accent-red); }
+  75% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
 }
 
 .matrix-tile.flip-hide {
