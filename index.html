@@ -76,7 +76,7 @@
       </div>
     </section>
 
-    <!-- 戰況戰報與雙戰術操作 (重構後雙層結構) -->
+    <!-- 戰況戰報與雙戰術操作 -->
     <section class="story-panel">
       <!-- 上層：五行氣勁天候指示條 -->
       <div class="element-climate-bar">
@@ -89,18 +89,18 @@
         </div>
       </div>
 
-      <!-- 下層：即時選字與戰術按鈕框 -->
+      <!-- 下層：即時選字與戰術按鈕框 (依最新介面規格) -->
       <div class="combat-prompt-bar">
         <div class="prompt-left">
           <span class="prompt-tag">當前招式：</span>
           <div id="selected-char-slots" class="char-slots-wrapper">
-            <span class="slot-box" data-slot="0">空</span>
-            <span class="slot-box" data-slot="1">空</span>
-            <span class="slot-box" data-slot="2">空</span>
-            <span class="slot-box" data-slot="3">空</span>
+            <span class="slot-box" data-slot="0">虛</span>
+            <span class="slot-box" data-slot="1">位</span>
+            <span class="slot-box" data-slot="2">以</span>
+            <span class="slot-box" data-slot="3">待</span>
           </div>
           <span id="resonance-tag" class="resonance-tag hidden">[氣勁共鳴 +50%]</span>
-          <button id="btn-clear-selection" class="btn-subtle hidden" type="button">重選</button>
+          <button id="btn-clear-selection" class="btn-subtle" type="button">重置氣機</button>
         </div>
         <div class="prompt-actions">
           <button id="btn-mind-eye" class="btn-wood btn-tactical" type="button">👁️ 心眼 <span class="cost-tag">(耗內 20%)</span></button>
@@ -112,7 +112,7 @@
       <div id="action-log" class="action-log" aria-live="polite">凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
     </section>
 
-    <!-- 動態奇門文字方陣 (支援 4x4, 6x6, 8x8) -->
+    <!-- 動態奇門文字方陣 -->
     <section class="matrix-container" aria-label="奇門文字方陣">
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
