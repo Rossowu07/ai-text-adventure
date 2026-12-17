@@ -1,183 +1,169 @@
-function shuffleMatrixWithGuarantee(gridSize, stageElement) {
-  const totalCells = gridSize * gridSize;
-  const board = new Array(totalCells).fill(null);
+function shuffleMatrixWithGuarantee(gridSize, element) {
+  const totalTiles = gridSize * gridSize;
+  const targetIdiomObj = ALL_IDIOMS.find(item => item.element === element) || ALL_IDIOMS[0];
+  const idiomChars = targetIdiomObj.word.split("");
 
-  const primaryPool = ALL_IDIOMS.filter(item => item.element === stageElement);
-  const fallbackPool = ALL_IDIOMS.filter(item => item.element !== stageElement);
-
-  const pickedIdioms = [];
-  if (primaryPool.length > 0) {
-    pickedIdioms.push(primaryPool[Math.floor(Math.random() * primaryPool.length)]);
-  }
-  const idiomCount = gridSize === 4 ? 2 : (gridSize === 6 ? 3 : 4);
-  while (pickedIdioms.length < idiomCount) {
-    const candidate = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
-    if (!pickedIdioms.includes(candidate)) {
-      pickedIdioms.push(candidate);
-    }
+  let tiles = [...idiomChars];
+  while (tiles.length < totalTiles) {
+    const randomFiller = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
+    tiles.push(randomFiller);
   }
 
-  pickedIdioms.forEach(idiomObj => {
-    let placed = false;
-    let attempts = 0;
-    while (!placed && attempts < 50) {
-      attempts++;
-      const isHorizontal = Math.random() > 0.5;
-      const row = Math.floor(Math.random() * (isHorizontal ? gridSize : gridSize - 3));
-      const col = Math.floor(Math.random() * (isHorizontal ? gridSize - 3 : gridSize));
-
-      let canPlace = true;
-      for (let i = 0; i < 4; i++) {
-        const idx = isHorizontal ? row * gridSize + (col + i) : (row + i) * gridSize + col;
-        if (board[idx] !== null) {
-          canPlace = false;
-          break;
-        }
-      }
-      if (canPlace) {
-        for (let i = 0; i < 4; i++) {
-          const idx = isHorizontal ? row * gridSize + (col + i) : (row + i) * gridSize + col;
-          board[idx] = idiomObj.word[i];
-        }
-        placed = true;
-      }
-    }
-  });
-
-  for (let i = 0; i < totalCells; i++) {
-    if (board[i] === null) {
-      const randChar = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
-      board[i] = randChar;
-    }
+  for (let i = tiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
   }
-  return board;
+
+  return tiles.map((char, index) => ({
+    id: index,
+    char: char,
+    selected: false
+  }));
 }
 
-function renderGridBoard(newBoard) {
-  gridChars = newBoard;
+function renderGridBoard(boardData) {
+  gridChars = boardData;
   if (!elMatrixGrid) return;
+
   while (elMatrixGrid.firstChild) {
     elMatrixGrid.removeChild(elMatrixGrid.firstChild);
   }
-  gridChars.forEach((ch, idx) => {
-    const btn = document.createElement("button");
-    btn.className = "char-btn matrix-tile";
-    btn.textContent = ch;
-    btn.dataset.index = String(idx);
-    btn.addEventListener("click", () => handleCharClick(idx, btn));
-    elMatrixGrid.appendChild(btn);
+
+  const cols = Math.sqrt(boardData.length);
+  elMatrixGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+  boardData.forEach((tile, index) => {
+    const tileDiv = document.createElement("div");
+    tileDiv.className = "matrix-tile";
+    if (tile.selected) {
+      tileDiv.classList.add("selected");
+    }
+    tileDiv.textContent = tile.char;
+    tileDiv.dataset.id = index;
+
+    const handleTileAction = (e) => {
+      e.preventDefault();
+      handleCharClick(index, tileDiv);
+    };
+
+    tileDiv.addEventListener("click", handleTileAction);
+    tileDiv.addEventListener("touchend", handleTileAction, { passive: false });
+
+    elMatrixGrid.appendChild(tileDiv);
   });
 }
 
-function renderThreeTierActionLog(word, element, matchedIdiom, finalDmg, enemyName) {
-  if (!elActionLog) return;
-  while (elActionLog.firstChild) {
-    elActionLog.removeChild(elActionLog.firstChild);
+function handleCharClick(idx, btnElement) {
+  const tile = gridChars[idx];
+  if (!tile || tile.selected) return;
+  if (selectedIndices.length >= 4) return;
+
+  tile.selected = true;
+  if (btnElement) {
+    btnElement.classList.add("selected", "flip-hide");
+    setTimeout(() => {
+      btnElement.classList.remove("flip-hide");
+      btnElement.classList.add("flip-show");
+    }, 150);
   }
 
-  const part1 = document.createElement("span");
-  part1.textContent = `你凝神催動【${matchedIdiom ? matchedIdiom.element : "通靈"}】「${word}」！ `;
+  selectedIndices.push({ index: idx, char: tile.char });
+  updateSlotsDisplay();
 
-  const part2 = document.createElement("span");
-  if (matchedIdiom && matchedIdiom.element === element) {
-    part2.textContent = `借當前【${ELEMENT_NAMES[element] || "當前"}】之威，氣貫長虹！ `;
-  } else if (matchedIdiom) {
-    part2.textContent = `招勁銳利，破開敵方護體罡氣！ `;
-  } else {
-    part2.textContent = `劍氣如虹，直逼敵陣！ `;
+  if (selectedIndices.length === 4) {
+    if (elMatrixGrid) {
+      elMatrixGrid.style.pointerEvents = "none";
+    }
+    const wrapper = document.getElementById("selected-char-slots");
+    if (wrapper) wrapper.classList.add("pulse-complete");
+
+    setTimeout(() => {
+      if (wrapper) wrapper.classList.remove("pulse-complete");
+      verifySelection();
+      if (elMatrixGrid) {
+        elMatrixGrid.style.pointerEvents = "auto";
+      }
+    }, 80);
   }
-
-  const part3 = document.createElement("span");
-  part3.textContent = `對【${enemyName}】造成 ${finalDmg} 點傷害！方陣氣機震盪，奇門移形換位！`;
-
-  elActionLog.appendChild(part1);
-  elActionLog.appendChild(part2);
-  elActionLog.appendChild(part3);
 }
 
-function executeAttack(rawWord) {
-  const word = IDIOM_SYNONYM_MAP[rawWord] || rawWord;
-  let matchedIdiom = ALL_IDIOMS.find(item => item.word === word);
-  let isKnownIdiom = Boolean(matchedIdiom) || GENERAL_IDIOMS_DICT.has(word);
-
-  let stageElement = isPatrolMode ? getTodayClimateElement() : DUNGEON_STAGES[currentStageIndex].element;
-  let enemyName = isPatrolMode ? currentPatrolTarget.name : DUNGEON_STAGES[currentStageIndex].name;
-
-  if (isKnownIdiom) {
-    let elem = matchedIdiom ? matchedIdiom.element : "metal";
-    let baseDmg = matchedIdiom ? 45 : 30;
-
-    if (elem === stageElement) {
-      baseDmg = Math.round(baseDmg * 1.5);
+function updateSlotsDisplay() {
+  const slotBoxes = document.querySelectorAll("#selected-char-slots .slot-box");
+  slotBoxes.forEach((box, i) => {
+    if (i < selectedIndices.length) {
+      box.textContent = selectedIndices[i].char;
+      box.classList.add("filled");
+    } else {
+      const defaultChars = ["虛", "位", "以", "待"];
+      box.textContent = defaultChars[i] || "";
+      box.classList.remove("filled");
     }
+  });
+}
 
-    if (isUltimateReady) {
-      baseDmg = Math.round(baseDmg * 2.2);
-      isUltimateReady = false;
-    }
+function revertCharSelection(slotIndex) {
+  if (slotIndex < 0 || slotIndex >= selectedIndices.length) return;
 
-    if (isPatrolMode) {
-      patrolUsedElements[elem] = (patrolUsedElements[elem] || 0) + 1;
-    }
-
-    playerCombo++;
-    if (playerCombo > maxCombo) maxCombo = playerCombo;
-    const finalDmg = baseDmg + playerAtkBonus + (playerCombo * 3);
-    enemyHp = Math.max(0, enemyHp - finalDmg);
-    playerStamina = Math.min(100, playerStamina + 10);
-
-    renderThreeTierActionLog(word, stageElement, matchedIdiom, finalDmg, enemyName);
-    showTrail(`${word}！氣貫丹田，重創敵方 ${finalDmg} 點！`);
-  } else {
-    playerCombo = 0;
-    const recoil = isPatrolMode ? 15 : 10;
-    applyDamageToPlayer(recoil);
-    setAlertOverlay("red");
-    setTimeout(() => {
-      if (isPatrolMode) setAlertOverlay("blue");
-      else setAlertOverlay(null);
-    }, 400);
-
-    if (elActionLog) {
-      while (elActionLog.firstChild) elActionLog.removeChild(elActionLog.firstChild);
-      const errSpan = document.createElement("span");
-      errSpan.textContent = `選字【${rawWord}】非通曉成語，真氣激盪反噬 ${recoil} 點氣血！方陣氣機震盪，奇門移形換位！`;
-      elActionLog.appendChild(errSpan);
-    }
+  const removed = selectedIndices.splice(slotIndex, 1)[0];
+  const originalTile = gridChars[removed.index];
+  if (originalTile) {
+    originalTile.selected = false;
   }
 
-  clearSelection();
-  updateStatusUI();
+  renderGridBoard(gridChars);
+  updateSlotsDisplay();
+}
 
-  if (elMatrixGrid) {
-    elMatrixGrid.style.pointerEvents = "none";
-    const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
-    tiles.forEach(tile => tile.classList.add("flip-hide"));
-
-    setTimeout(() => {
-      const gridSize = isPatrolMode ? 6 : DUNGEON_STAGES[currentStageIndex].gridSize;
-      const newBoard = shuffleMatrixWithGuarantee(gridSize, stageElement);
-      renderGridBoard(newBoard);
-
-      const newTiles = elMatrixGrid.querySelectorAll(".matrix-tile");
-      newTiles.forEach(tile => {
-        tile.classList.add("flip-hide");
-        requestAnimationFrame(() => {
-          tile.classList.remove("flip-hide");
-          tile.classList.add("flip-show");
-        });
-      });
-      elMatrixGrid.style.pointerEvents = "auto";
-      clearSelection();
-    }, 125);
-  }
-
-  if (enemyHp <= 0) {
-    checkStageClear();
-  }
+function clearSelection() {
+  selectedIndices.forEach(item => {
+    const originalTile = gridChars[item.index];
+    if (originalTile) {
+      originalTile.selected = false;
+    }
+  });
+  selectedIndices = [];
+  renderGridBoard(gridChars);
+  updateSlotsDisplay();
 }
 
 function verifySelection() {
-  const rawWord = selectedIndices.map(i => gridChars[i]).join("");
-  executeAttack(rawWord);
+  const formedWord = selectedIndices.map(item => item.char).join("");
+  let isMatch = GENERAL_IDIOMS_DICT.has(formedWord);
+
+  const currentStage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
+  let damage = 40;
+  if (isMatch) {
+    damage = 70;
+    if (isUltimateReady) {
+      damage *= 2;
+      isUltimateReady = false;
+    }
+    if (currentStage.element === "water") {
+      damage = Math.floor(damage * 1.5);
+    }
+    playerCombo++;
+    if (playerCombo > maxCombo) maxCombo = playerCombo;
+  } else {
+    playerCombo = 0;
+    damage = 15;
+    applyDamageToPlayer(10);
+  }
+
+  enemyHp = Math.max(0, enemyHp - damage);
+  updateStatusUI();
+
+  if (elActionLog) {
+    while (elActionLog.firstChild) elActionLog.removeChild(elActionLog.firstChild);
+    const span = document.createElement("span");
+    if (isMatch) {
+      span.textContent = `成語【${formedWord}】共鳴成功！造成 ${damage} 點氣勁傷害！`;
+      span.className = "log-elem-water";
+    } else {
+      span.textContent = `湊出字句「${formedWord}」威力較弱，造成 ${damage} 點傷害，遭到反噬！`;
+    }
+    elActionLog.appendChild(span);
+  }
+
+  clearSelection();
+  checkStageClear();
 }
