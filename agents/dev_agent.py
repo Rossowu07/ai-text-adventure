@@ -43,6 +43,51 @@ SINGLE_FILE_PROMPT = """
 
 JSON_REPAIR_PROMPT = """
 你是 JSON 結構與語法修復專家。以下 data/story.json 內容在生成時發生語法截斷或結構錯誤（例如最外層被誤寫為陣列 list 而非物件 dict）。
+import json
+import os
+import re
+from llm_client import call_gemini
+
+ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
+ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
+PLAN_SPEC = os.environ.get("PLAN_SPEC", "").strip()
+FIX_HINT = os.environ.get("FIX_HINT", "").strip()
+
+ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
+
+FORBIDDEN_RULES = [
+    (re.compile(r"\.innerHTML\s*="), "禁止使用 innerHTML ="),
+    (re.compile(r"\.outerHTML\s*="), "禁止使用 outerHTML ="),
+    (re.compile(r"\beval\s*\("), "禁止使用 eval()"),
+    (re.compile(r"\bdocument\.write\s*\("), "禁止使用 document.write()"),
+    (re.compile(r"\.insertAdjacentHTML\s*\("), "禁止使用 insertAdjacentHTML()"),
+]
+
+PLAN_FILES_PROMPT = """
+你是武俠文字冒險網頁遊戲的「程式設計部主管」。
+請閱讀企劃規格書與修復對策，決定本次需要修改哪些前端檔案。
+僅允許從以下清單挑選：["index.html", "style.css", "engine.js", "data/story.json"]
+
+請嚴格輸出精簡 JSON（只列檔名與摘要，不要輸出程式碼）：
+{
+  "summary": "一句話說明本次修改重點",
+  "files_to_update": ["engine.js", "data/story.json"]
+}
+"""
+
+SINGLE_FILE_PROMPT = """
+你是武俠文字冒險網頁遊戲的「程式設計部」。
+請根據企劃規格書與修復對策，輸出修改後的「{target_file}」完整檔案內容。
+
+嚴格規則：
+1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML、outerHTML、eval()、document.write()、insertAdjacentHTML()（包含任何註解或舊程式碼中都必須徹底刪除），一律改用 textContent、document.createElement 與明確的 if/switch 邏輯。
+2. 劇情結構硬性規範：若目標為 data/story.json，最外層必須是 JSON 物件（dict），且必須包含 "scenes" 物件（例如 {{"scenes": {{"start": {{"title": "場景標題", "text": "劇情描述", "image": "assets/scenes/start.jpg", "choices": [{{"text": "選項文字", "next_scene": "next_id"}}]}}}}}}），嚴禁輸出最外層為陣列 [...] 的格式；所有 next_scene 皆須對應到 scenes 中存在的節點。
+3. DOM 對齊規範：engine.js 中使用 getElementById() 抓取的每一個 id，都必須在 index.html 中真實存在。
+4. 輸出格式：請直接輸出「{target_file}」的純原始碼內容，不要加上任何解釋文字或 Markdown 標記。
+"""
+
+JSON_REPAIR_PROMPT = """
+你是 JSON 結構與語法修復專家。以下 data/story.json 內容在生成時發生語法截斷或結構錯誤（例如最外層被誤寫為陣列 list 而非物件 dict）。
 請將其修復並轉換為合法且完整的標準格式：
 {
   "scenes": {
@@ -179,6 +224,16 @@ def main():
                 if schema_err:
                     raise RuntimeError(f"{path} 經自動修復後仍不符合結構規範：{schema_err}")
             content = json.dumps(parsed, ensure_ascii=False, indent=2)
+
+        # 寫入磁碟前防截斷護欄：若原檔 >= 80 行且新檔低於原檔 60%，直接阻擋覆寫
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as old_f:
+                old_lines = len(old_f.read().splitlines())
+            new_lines = len(content.splitlines())
+            if old_lines >= 80 and new_lines < int(old_lines * 0.6):
+                raise RuntimeError(
+                    f"{path} 疑似被截斷或只輸出局部片段（原 {old_lines} 行 → 新 {new_lines} 行），已阻擋覆寫！"
+                )
 
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
