@@ -1,8 +1,8 @@
 {
   "scenes": {
     "start": {
-      "title": "01｜血影荒廟",
-      "text": "暴雨傾盆，你暫避於山道旁的破敗土地廟。火堆將熄之際，廟外傳來急促的馬蹄聲與刀劍出鞘的脆響。",
+      "title": "01｜血影荒廟・破瓦穿雨",
+      "text": "暴雨傾盆，你暫避於山道旁的破敗土地廟。頹圮的神壇、斷裂的佛像與殘破青瓦被暴雨洗刷，角落微弱篝火映出雨絲殘影，廟外傳來急促的馬蹄聲與刀劍出鞘的脆響。",
       "image": "assets/scenes/start.jpg",
       "choices": [
         {
@@ -16,8 +16,8 @@
       ]
     },
     "roof_ambush": {
-      "title": "02｜雨夜飛簷激戰",
-      "text": "你剛踏上青瓦，兩名血影堂殺手已揮舞雙鉤撲面而來！前方竹林便是突圍之路。",
+      "title": "02｜瓦脊截殺・刀光夜月",
+      "text": "濕滑暗黑的屋脊瓦頂上，清冷殘月被黑雲籠罩，遠處雨幕中有刀光與雙鉤的冷藍寒芒。兩名血影堂殺手已撲面而來！前方竹林便是突圍之路。",
       "image": "assets/scenes/roof_ambush.jpg",
       "choices": [
         {
@@ -28,7 +28,7 @@
     },
     "statue_stealth": {
       "title": "03｜神像暗格與密道",
-      "text": "殺手們破門搜查卻未發現你的蹤跡。神像後方有一條直通後山竹林的狹窄密道。",
+      "text": "殺手們破門搜查卻未發現你的蹤跡。神像後方有一條直通後山竹林的狹窄密道，隱約透出微弱的靈氣光芒。",
       "image": "assets/scenes/statue_stealth.jpg",
       "choices": [
         {
@@ -38,8 +38,8 @@
       ]
     },
     "bamboo_duel": {
-      "title": "04｜斷魂竹林・堂主攔路",
-      "text": "剛衝出荒廟，竹林深處卻立著一名手持玄鐵重刀的魁梧漢子——正是血影堂副堂主「鐵面修羅」。",
+      "title": "04｜斷魂竹林・修羅霸刀",
+      "text": "狂風暴雨中傾折的翠竹，地面泥濘積水，修羅巨刀插地散發暗紅煞氣，壓迫感強烈。正是血影堂副堂主「鐵面修羅」當道攔路。",
       "image": "assets/scenes/bamboo_duel.jpg",
       "choices": [
         {
@@ -49,19 +49,41 @@
       ]
     },
     "luoyang_tavern": {
-      "title": "05｜洛陽酒樓・江湖奇遇",
-      "text": "擺脫追兵後，你來到熱鬧的洛陽城。在一家古色古香的酒樓角落，幾名地痞惡霸正圍毆一名落魄的說書人。",
+      "title": "05｜洛陽暗市・酒樓亂影",
+      "text": "斑駁古舊的酒樓闌珊燈火、翻倒的八仙桌、酒罈破碎酒液四濺，窗外霧氣迷濛。幾名地痞惡霸正圍毆一名落魄的說書人。",
       "image": "assets/scenes/luoyang_tavern.jpg",
       "choices": [
         {
           "text": "出手懲戒惡霸，救下說書人",
+          "next_scene": "cliff_sanctuary"
+        }
+      ]
+    },
+    "cliff_sanctuary": {
+      "title": "06｜懸崖劍塚・天風海雨",
+      "text": "峭壁之巔，殘劍如林，烏雲密佈帶有滾滾紫雷，天地蒼涼，石碑刻文透出微弱金光，宗師死局推演正式展開。",
+      "image": "assets/scenes/cliff_sanctuary.jpg",
+      "choices": [
+        {
+          "text": "參悟石碑劍意，迎接周天玄陣",
+          "next_scene": "palace_sanctum"
+        }
+      ]
+    },
+    "palace_sanctum": {
+      "title": "07｜周天禁宮・血影魔陣",
+      "text": "血影堂總舵地下深處的巨大石窟，中央佈滿九宮八卦血色陣圖，火盆幽綠，魔尊背影氣吞山河，迎向天地血決終極之戰。",
+      "image": "assets/scenes/palace_sanctum.jpg",
+      "choices": [
+        {
+          "text": "凝神破陣，迎戰血影教主",
           "next_scene": "jianghu_dawn"
         }
       ]
     },
     "jianghu_dawn": {
-      "title": "06｜拂曉官道・風雲再起",
-      "text": "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開追兵，踏上通往洛陽城的官道。",
+      "title": "08｜拂曉官道・風雲再起",
+      "text": "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開追兵，踏上通往洛陽城的官道，名揚江湖。",
       "image": "assets/scenes/jianghu_dawn.jpg",
       "choices": []
     },

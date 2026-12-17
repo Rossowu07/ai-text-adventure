@@ -134,35 +134,35 @@ const DUNGEON_STAGES = [
   { stage: 3, name: "雨夜飛簷", enemy: "雙鉤殺手", title: "血影堂外門", element: "fire", hp: 155, sceneKey: "roof_ambush", gridSize: 4 },
   { stage: 4, name: "瓦脊截殺", enemy: "赤刃死士", title: "血影堂精銳", element: "metal", hp: 170, sceneKey: "roof_ambush", gridSize: 4 },
   { stage: 5, name: "竹林關口", enemy: "毒影偏將", title: "血影堂小頭目", element: "earth", hp: 230, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 6, name: "神像暗格", enemy: "陰煞傀儡", title: "機關守衛", element: "water", hp: 185, sceneKey: "statue_stealth", gridSize: 4 },
-  { stage: 7, name: "幽谷密道", enemy: "鬼面刺客", title: "血影堂暗衛", element: "wood", hp: 200, sceneKey: "statue_stealth", gridSize: 4 },
-  { stage: 8, name: "翠影伏兵", enemy: "黑風槍手", title: "血影堂外堂", element: "fire", hp: 215, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 9, name: "霜鋒試劍", enemy: "冷月刀客", title: "血影堂內門", element: "metal", hp: 230, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 10, name: "斷魂竹林", enemy: "鐵面修羅", title: "血影堂副堂主", element: "earth", hp: 310, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 11, name: "渡口迷霧", enemy: "寒江水鬼", title: "黑道散修", element: "water", hp: 245, sceneKey: "luoyang_tavern", gridSize: 4 },
-  { stage: 12, name: "酒樓風波", enemy: "城西惡霸", title: "地痞頭目", element: "wood", hp: 260, sceneKey: "luoyang_tavern", gridSize: 4 },
-  { stage: 13, name: "長街追影", enemy: "烈火邪僧", title: "邪派護法", element: "fire", hp: 275, sceneKey: "luoyang_tavern", gridSize: 4 },
-  { stage: 14, name: "暗巷刀聲", enemy: "斷腸雙煞", title: "血影堂殺手", element: "metal", hp: 290, sceneKey: "roof_ambush", gridSize: 4 },
-  { stage: 15, name: "酒肆伏魔", enemy: "千手毒叟", title: "黑市客卿", element: "earth", hp: 360, sceneKey: "luoyang_tavern", gridSize: 4 },
-  { stage: 16, name: "寒夜觀星", enemy: "玄陰教徒", title: "密宗行者", element: "water", hp: 310, sceneKey: "statue_stealth", gridSize: 4 },
-  { stage: 17, name: "古道攔截", enemy: "青冥劍使", title: "血影堂執事", element: "wood", hp: 325, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 18, name: "烽火高臺", enemy: "炎陽拳師", title: "血影堂供奉", element: "fire", hp: 340, sceneKey: "roof_ambush", gridSize: 4 },
-  { stage: 19, name: "銀鞍試鋒", enemy: "追命鐵騎", title: "血影堂親衛", element: "metal", hp: 355, sceneKey: "bamboo_duel", gridSize: 4 },
-  { stage: 20, name: "洛陽夜宴", enemy: "鬼泣琴魔", title: "血影堂右使", element: "earth", hp: 420, sceneKey: "luoyang_tavern", gridSize: 4 },
-  { stage: 21, name: "曉霧重重", enemy: "流雲劍客", title: "血影堂護法", element: "water", hp: 375, sceneKey: "jianghu_dawn", gridSize: 4 },
-  { stage: 22, name: "官道伏殺", enemy: "枯藤老怪", title: "隱世魔修", element: "wood", hp: 390, sceneKey: "jianghu_dawn", gridSize: 4 },
-  { stage: 23, name: "殘陽血色", enemy: "赤焰尊者", title: "血影堂左使", element: "fire", hp: 405, sceneKey: "jianghu_dawn", gridSize: 4 },
-  { stage: 24, name: "晨光裂空", enemy: "紫電劍聖", title: "叛門長老", element: "metal", hp: 420, sceneKey: "jianghu_dawn", gridSize: 4 },
-  { stage: 25, name: "拂曉終戰", enemy: "血影堂主・幽冥", title: "幕後元兇", element: "earth", hp: 520, sceneKey: "jianghu_dawn", gridSize: 4 }
+  { stage: 6, name: "神像暗格", enemy: "陰煞傀儡", title: "機關守衛", element: "water", hp: 185, sceneKey: "statue_stealth", gridSize: 5 },
+  { stage: 7, name: "幽谷密道", enemy: "鬼面刺客", title: "血影堂暗衛", element: "wood", hp: 200, sceneKey: "statue_stealth", gridSize: 5 },
+  { stage: 8, name: "翠影伏兵", enemy: "黑風槍手", title: "血影堂外堂", element: "fire", hp: 215, sceneKey: "bamboo_duel", gridSize: 5 },
+  { stage: 9, name: "霜鋒試劍", enemy: "冷月刀客", title: "血影堂內門", element: "metal", hp: 230, sceneKey: "bamboo_duel", gridSize: 5 },
+  { stage: 10, name: "斷魂竹林", enemy: "鐵面修羅", title: "血影堂副堂主", element: "earth", hp: 310, sceneKey: "bamboo_duel", gridSize: 5 },
+  { stage: 11, name: "渡口迷霧", enemy: "寒江水鬼", title: "黑道散修", element: "water", hp: 245, sceneKey: "luoyang_tavern", gridSize: 5 },
+  { stage: 12, name: "酒樓風波", enemy: "城西惡霸", title: "地痞頭目", element: "wood", hp: 260, sceneKey: "luoyang_tavern", gridSize: 5 },
+  { stage: 13, name: "長街追影", enemy: "護法冥僧", title: "邪派護法", element: "water", hp: 350, sceneKey: "luoyang_tavern", gridSize: 6 },
+  { stage: 14, name: "暗巷刀聲", enemy: "醉劍客", title: "血影堂殺手", element: "metal", hp: 380, sceneKey: "roof_ambush", gridSize: 6 },
+  { stage: 15, name: "酒肆伏魔", enemy: "金剛力士", title: "黑市客卿", element: "earth", hp: 420, sceneKey: "luoyang_tavern", gridSize: 6 },
+  { stage: 16, name: "寒夜觀星", enemy: "陰煞門主", title: "密宗行者", element: "wood", hp: 460, sceneKey: "statue_stealth", gridSize: 6 },
+  { stage: 17, name: "古道攔截", enemy: "青冥劍使", title: "血影堂執事", element: "wood", hp: 325, sceneKey: "bamboo_duel", gridSize: 6 },
+  { stage: 18, name: "烽火高臺", enemy: "炎陽拳師", title: "血影堂供奉", element: "fire", hp: 340, sceneKey: "roof_ambush", gridSize: 6 },
+  { stage: 19, name: "玄天九幽", enemy: "陣法長老", title: "陣法長老", element: "fire", hp: 500, sceneKey: "jianghu_dawn", gridSize: 8 },
+  { stage: 20, name: "血影總舵", enemy: "修羅雙殺", title: "血影堂右使", element: "metal", hp: 550, sceneKey: "luoyang_tavern", gridSize: 8 },
+  { stage: 21, name: "泣血密室", enemy: "堂主幻影", title: "血影堂護法", element: "water", hp: 600, sceneKey: "jianghu_dawn", gridSize: 8 },
+  { stage: 22, name: "劍塚懸崖", enemy: "心魔幻影", title: "隱世魔修", element: "earth", hp: 650, sceneKey: "jianghu_dawn", gridSize: 8 },
+  { stage: 23, name: "洗髓天階", enemy: "逆天護法", title: "血影堂左使", element: "wood", hp: 720, sceneKey: "jianghu_dawn", gridSize: 8 },
+  { stage: 24, name: "九幽龍脈", enemy: "副教主帝釋天", title: "叛門長老", element: "fire", hp: 800, sceneKey: "jianghu_dawn", gridSize: 8 },
+  { stage: 25, name: "天地血決", enemy: "血影教主・任我笑", title: "幕後元兇", element: "earth", hp: 1200, sceneKey: "jianghu_dawn", gridSize: 8 }
 ];
+
 const DEFAULT_SLOT_CHARS = ["虛", "位", "以", "待"];
-const DEFAULT_TIME_SECONDS = 180;
 const PATROL_STORAGE_KEY = "wuxia_daily_patrol_v1";
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
-let gridChars = [];
-let selectedIndices = [];
+let gridMatrix = []; // 2D 陣列 [row][col]，儲存 { r, c, char, selected }
+let currentPath = [];    // 當前選取路徑 [{ r, c, char }]
 let currentTargetIdiom = ALL_IDIOMS[0];
 let playerMaxHp = 100;
 let playerHp = 100;
@@ -174,10 +174,10 @@ let maxCombo = 0;
 let enemyMaxHp = 120;
 let enemyHp = 120;
 let isUltimateReady = false;
-let timeLeft = DEFAULT_TIME_SECONDS;
+let timeLeft = 180;
 let timerInterval = null;
 let isStageEnded = false;
-let isResolvingSelection = false;
+let isDragging = false;
 let trailTimeoutId = null;
 let resonanceTimeoutId = null;
 let patrolCount = 0;
@@ -342,6 +342,7 @@ function updateSceneImage(scene) {
   elSceneImage.setAttribute("alt", `${title} 戰鬥場景插圖`);
   elSceneImage.src = imgPath;
 }
+
 function setActionLog(message, cssClass) {
   if (!elActionLog) return;
   while (elActionLog.firstChild) {
@@ -478,64 +479,126 @@ function updateStatusUI() {
   }
   syncDangerOverlay();
 }
-function shuffleMatrixWithGuarantee(gridSize, element) {
-  const totalTiles = gridSize * gridSize;
-  const candidates = ALL_IDIOMS.filter(item => item.element === element);
-  const pool = candidates.length > 0 ? candidates : ALL_IDIOMS;
-  const targetIdiomObj = pool[Math.floor(Math.random() * pool.length)];
-  currentTargetIdiom = targetIdiomObj;
 
-  const tiles = targetIdiomObj.word.split("");
-  while (tiles.length < totalTiles) {
-    const randomFiller = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
-    tiles.push(randomFiller);
-  }
-
-  for (let i = tiles.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
-  }
-
-  return tiles.map((char, index) => ({
-    id: index,
-    char: char,
-    selected: false
-  }));
+function isAdjacent(r1, c1, r2, c2) {
+  const rowDiff = Math.abs(r1 - r2);
+  const colDiff = Math.abs(c1 - c2);
+  return (rowDiff <= 1 && colDiff <= 1) && !(rowDiff === 0 && colDiff === 0);
 }
 
-function renderGridBoard(boardData) {
-  gridChars = boardData;
+function generateMatrixGrid(gridSize, element) {
+  const candidates = ALL_IDIOMS.filter(item => item.element === element);
+  const pool = candidates.length > 0 ? candidates : ALL_IDIOMS;
+  currentTargetIdiom = pool[Math.floor(Math.random() * pool.length)];
+  const idiomChars = currentTargetIdiom.word.split("");
+
+  let success = false;
+  let matrix = [];
+
+  for (let attempt = 0; attempt < 200; attempt++) {
+    matrix = [];
+    for (let r = 0; r < gridSize; r++) {
+      const rowArr = [];
+      for (let c = 0; c < gridSize; c++) {
+        rowArr.push({ r, c, char: "", selected: false });
+      }
+      matrix.push(rowArr);
+    }
+
+    const startR = Math.floor(Math.random() * gridSize);
+    const startC = Math.floor(Math.random() * gridSize);
+    const path = [{ r: startR, c: startC }];
+    let pathFailed = false;
+
+    for (let step = 1; step < 4; step++) {
+      const last = path[path.length - 1];
+      const neighbors = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = last.r + dr;
+          const nc = last.c + dc;
+          if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize) {
+            if (!path.some(p => p.r === nr && p.c === nc)) {
+              neighbors.push({ r: nr, c: nc });
+            }
+          }
+        }
+      }
+      if (neighbors.length === 0) {
+        pathFailed = true;
+        break;
+      }
+      const nextCell = neighbors[Math.floor(Math.random() * neighbors.length)];
+      path.push(nextCell);
+    }
+
+    if (!pathFailed && path.length === 4) {
+      for (let i = 0; i < 4; i++) {
+        matrix[path[i].r][path[i].c].char = idiomChars[i];
+      }
+      success = true;
+      break;
+    }
+  }
+
+  // 如果隨機遊走多次未果，強制線性佈局保底
+  if (!success) {
+    matrix = [];
+    for (let r = 0; r < gridSize; r++) {
+      const rowArr = [];
+      for (let c = 0; c < gridSize; c++) {
+        rowArr.push({ r, c, char: "", selected: false });
+      }
+      matrix.push(rowArr);
+    }
+    for (let i = 0; i < 4; i++) {
+      matrix[0][i].char = idiomChars[i];
+    }
+  }
+
+  // 填補其餘空格
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      if (!matrix[r][c].char) {
+        const randChar = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
+        matrix[r][c].char = randChar;
+      }
+    }
+  }
+
+  return matrix;
+}
+
+function renderGridBoard(matrix) {
+  gridMatrix = matrix;
   if (!elMatrixGrid) return;
 
   while (elMatrixGrid.firstChild) {
     elMatrixGrid.removeChild(elMatrixGrid.firstChild);
   }
 
-  const cols = Math.max(1, Math.round(Math.sqrt(boardData.length)));
-  elMatrixGrid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  const gridSize = matrix.length;
+  elMatrixGrid.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
+  if (elMatrixGrid.parentElement) {
+    elMatrixGrid.parentElement.setAttribute("data-grid-size", String(gridSize));
+  }
 
-  boardData.forEach((tile, index) => {
-    const tileDiv = document.createElement("div");
-    tileDiv.className = "matrix-tile";
-    if (tile.selected) {
-      tileDiv.classList.add("selected");
-    }
-    tileDiv.textContent = tile.char;
-    tileDiv.dataset.id = String(index);
-    tileDiv.setAttribute("role", "button");
-    tileDiv.setAttribute("tabindex", "0");
-
-    tileDiv.addEventListener("click", () => {
-      handleCharClick(index, tileDiv);
-    });
-    tileDiv.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handleCharClick(index, tileDiv);
+  matrix.forEach((rowArr, r) => {
+    rowArr.forEach((tile, c) => {
+      const tileDiv = document.createElement("div");
+      tileDiv.className = "matrix-tile char-cell";
+      if (tile.selected) {
+        tileDiv.classList.add("selected");
       }
-    });
+      tileDiv.textContent = tile.char;
+      tileDiv.dataset.r = String(r);
+      tileDiv.dataset.c = String(c);
+      tileDiv.setAttribute("role", "button");
+      tileDiv.setAttribute("tabindex", "0");
 
-    elMatrixGrid.appendChild(tileDiv);
+      elMatrixGrid.appendChild(tileDiv);
+    });
   });
 }
 
@@ -543,8 +606,8 @@ function updateSlotsDisplay() {
   if (!elSlotsWrapper) return;
   const slotBoxes = elSlotsWrapper.querySelectorAll(".slot-box");
   slotBoxes.forEach((box, i) => {
-    if (i < selectedIndices.length) {
-      box.textContent = selectedIndices[i].char;
+    if (i < currentPath.length) {
+      box.textContent = currentPath[i].char;
       box.classList.add("filled");
     } else {
       box.textContent = DEFAULT_SLOT_CHARS[i] || "";
@@ -553,69 +616,89 @@ function updateSlotsDisplay() {
   });
 }
 
-function handleCharClick(idx, btnElement) {
-  if (isStageEnded || isResolvingSelection) return;
-  const tile = gridChars[idx];
-  if (!tile || tile.selected) return;
-  if (selectedIndices.length >= 4) return;
+function handleTileInteraction(r, c) {
+  if (isStageEnded) return;
+  const tile = gridMatrix[r][c];
+  if (!tile) return;
 
-  tile.selected = true;
-  if (btnElement) {
-    btnElement.classList.add("selected");
-    btnElement.style.borderColor = "";
-    btnElement.style.boxShadow = "";
+  // 點擊已選中的最後一個元素：回退一格
+  if (currentPath.length > 0) {
+    const last = currentPath[currentPath.length - 1];
+    if (last.r === r && last.c === c) {
+      if (currentPath.length === 1) {
+        clearSelection();
+      } else {
+        const popped = currentPath.pop();
+        gridMatrix[popped.r][popped.c].selected = false;
+        renderGridBoard(gridMatrix);
+        updateSlotsDisplay();
+      }
+      return;
+    }
   }
 
-  selectedIndices.push({ index: idx, char: tile.char });
+  // 若已經選中 4 個字，忽略
+  if (currentPath.length >= 4) return;
+
+  // 若已被選中但不是最後一個，忽略
+  if (tile.selected) return;
+
+  // 檢查相鄰性
+  if (currentPath.length > 0) {
+    const last = currentPath[currentPath.length - 1];
+    if (!isAdjacent(last.r, last.c, r, c)) {
+      // 非法相鄰反饋：震動與氣阻
+      const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
+      let targetEl = null;
+      tiles.forEach(el => {
+        if (Number(el.dataset.r) === r && Number(el.dataset.c) === c) {
+          targetEl = el;
+        }
+      });
+      if (targetEl) {
+        targetEl.style.animation = "qi-blocked 0.25s ease";
+        setTimeout(() => {
+          if (targetEl) targetEl.style.animation = "";
+        }, 250);
+      }
+      setActionLog("氣脈不通，八荒步法不可逾距！", "log-elem-fire");
+      return;
+    }
+  }
+
+  // 納入路徑
+  tile.selected = true;
+  currentPath.push({ r, c, char: tile.char });
+  renderGridBoard(gridMatrix);
   updateSlotsDisplay();
 
-  if (selectedIndices.length === 4) {
-    isResolvingSelection = true;
-    if (elMatrixGrid) elMatrixGrid.style.pointerEvents = "none";
+  if (currentPath.length === 4) {
     if (elSlotsWrapper) elSlotsWrapper.classList.add("pulse-complete");
-
     setTimeout(() => {
       if (elSlotsWrapper) elSlotsWrapper.classList.remove("pulse-complete");
       verifySelection();
-      if (elMatrixGrid) elMatrixGrid.style.pointerEvents = "auto";
-      isResolvingSelection = false;
     }, 180);
   }
 }
 
-function revertCharSelection(slotIndex) {
-  if (isStageEnded || isResolvingSelection) return;
-  if (slotIndex < 0 || slotIndex >= selectedIndices.length) return;
-
-  const removed = selectedIndices.splice(slotIndex, 1)[0];
-  const originalTile = gridChars[removed.index];
-  if (originalTile) {
-    originalTile.selected = false;
-  }
-
-  renderGridBoard(gridChars);
-  updateSlotsDisplay();
-}
-
 function clearSelection() {
-  if (isResolvingSelection) return;
-  selectedIndices.forEach(item => {
-    const originalTile = gridChars[item.index];
-    if (originalTile) {
-      originalTile.selected = false;
+  currentPath.forEach(item => {
+    if (gridMatrix[item.r] && gridMatrix[item.r][item.c]) {
+      gridMatrix[item.r][item.c].selected = false;
     }
   });
-  selectedIndices = [];
-  renderGridBoard(gridChars);
+  currentPath = [];
+  renderGridBoard(gridMatrix);
   updateSlotsDisplay();
 }
+
 function applyDamageToPlayer(amount) {
   playerHp = Math.max(0, playerHp - amount);
   flashOverlay("red");
 }
 
 function verifySelection() {
-  const formedWord = selectedIndices.map(item => item.char).join("");
+  const formedWord = currentPath.map(item => item.char).join("");
   const matchedElement = GENERAL_IDIOMS_MAP.get(formedWord);
   const currentStage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
   const meta = ELEMENT_META[currentStage.element] || ELEMENT_META.water;
@@ -625,10 +708,10 @@ function verifySelection() {
   let logClass = "";
 
   if (matchedElement) {
-    damage = 55 + playerBonusDmg;
+    damage = 60 + playerBonusDmg;
     playerCombo += 1;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    damage += Math.min(playerCombo - 1, 5) * 5;
+    damage += Math.min(playerCombo - 1, 5) * 15;
 
     let resonant = false;
     if (matchedElement === currentStage.element) {
@@ -639,19 +722,20 @@ function verifySelection() {
 
     let ultUsed = false;
     if (isUltimateReady) {
-      damage *= 2;
+      damage = Math.floor(damage * 1.8);
       isUltimateReady = false;
       ultUsed = true;
     }
 
     playerMana = Math.min(playerMaxMana, playerMana + 15);
     logClass = `log-elem-${matchedElement}`;
-    logMsg = `成語【${formedWord}】${resonant ? "契合天候" : "發動招式"}${ultUsed ? "・絕學倍傷" : ""}！造成 ${damage} 點氣勁傷害，回復 15% 內力！`;
+    logMsg = `成語【${formedWord}】${resonant ? "契合天候" : "發動招式"}${ultUsed ? "・絕學穿透" : ""}！造成 ${damage} 點氣勁傷害，回復 15% 內力！`;
   } else {
     playerCombo = 0;
-    damage = 12 + Math.floor(playerBonusDmg * 0.25);
+    damage = 15;
     applyDamageToPlayer(10);
-    logMsg = `「${formedWord}」未成章法，僅造成 ${damage} 點擦傷，遭到反噬損失 10 點氣血。`;
+    playerMana = Math.max(0, playerMana - 5);
+    logMsg = `「${formedWord}」步法散亂，扣減 5% 內力，遭受反噬損失 10 點氣血。`;
   }
 
   enemyHp = Math.max(0, enemyHp - damage);
@@ -661,23 +745,23 @@ function verifySelection() {
   if (playerHp <= 0) {
     isStageEnded = true;
     stopTimer();
-    selectedIndices = [];
+    currentPath = [];
     updateSlotsDisplay();
     showDefeatModal("氣血耗盡，不敵強敵。");
     return;
   }
 
   if (enemyHp <= 0) {
-    selectedIndices = [];
+    currentPath = [];
     updateSlotsDisplay();
     checkStageClear();
     return;
   }
 
   if (matchedElement) {
-    selectedIndices = [];
-    const newBoard = shuffleMatrixWithGuarantee(currentStage.gridSize, currentStage.element);
-    renderGridBoard(newBoard);
+    currentPath = [];
+    const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element);
+    renderGridBoard(newMatrix);
     updateSlotsDisplay();
   } else {
     clearSelection();
@@ -685,7 +769,7 @@ function verifySelection() {
 }
 
 function useMindEye() {
-  if (isStageEnded || isResolvingSelection) return;
+  if (isStageEnded) return;
   if (playerMana < 20) {
     setActionLog("內力不足 20%，無法運轉心眼。", "");
     return;
@@ -695,34 +779,44 @@ function useMindEye() {
 
   const targetWord = currentTargetIdiom ? currentTargetIdiom.word : "";
   const neededChars = targetWord.split("").slice(0, 2);
-  const highlightedIds = [];
+  const highlightedCoords = [];
+
+  const usedCoords = new Set();
+  neededChars.forEach(ch => {
+    let found = false;
+    for (let r = 0; r < gridMatrix.length; r++) {
+      for (let c = 0; c < gridMatrix[r].length; c++) {
+        const key = `${r},${c}`;
+        if (!gridMatrix[r][c].selected && !usedCoords.has(key) && gridMatrix[r][c].char === ch) {
+          usedCoords.add(key);
+          highlightedCoords.push({ r, c });
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+  });
 
   if (elMatrixGrid) {
-    const usedIndices = new Set();
-    neededChars.forEach(ch => {
-      const idx = gridChars.findIndex((t, i) => !t.selected && !usedIndices.has(i) && t.char === ch);
-      if (idx !== -1) {
-        usedIndices.add(idx);
-        highlightedIds.push(idx);
-      }
-    });
     const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
-    highlightedIds.forEach(id => {
-      const tileEl = tiles[id];
-      if (tileEl) {
-        tileEl.style.borderColor = "#ffd175";
-        tileEl.style.boxShadow = "0 0 14px rgba(255, 209, 117, 0.9)";
-      }
+    highlightedCoords.forEach(coord => {
+      tiles.forEach(tileEl => {
+        if (Number(tileEl.dataset.r) === coord.r && Number(tileEl.dataset.c) === coord.c) {
+          tileEl.style.borderColor = "#ffd175";
+          tileEl.style.boxShadow = "0 0 14px rgba(255, 209, 117, 0.9)";
+        }
+      });
     });
   }
 
-  setActionLog(`👁️ 心眼洞察：陣中藏有「${targetWord.slice(0, 2)}〇〇」之勢，已標示亮框字格。`, "log-elem-metal");
+  setActionLog(`👁️ 心眼洞察：陣中藏有「${targetWord.slice(0, 2)}〇〇」之勢，首末字外圍金芒已現。`, "log-elem-metal");
 }
 
 function useUltimate() {
-  if (isStageEnded || isResolvingSelection) return;
+  if (isStageEnded) return;
   if (isUltimateReady) {
-    setActionLog("絕學已在蓄勢狀態，湊出成語即可施展雙倍威力！", "log-elem-fire");
+    setActionLog("絕學已在蓄勢狀態，湊出成語即可施展 180% 穿透威力！", "log-elem-fire");
     return;
   }
   if (playerMana < 50) {
@@ -733,8 +827,9 @@ function useUltimate() {
   isUltimateReady = true;
   updateStatusUI();
   flashOverlay("blue");
-  setActionLog("💥 絕學蓄勢完成！下一次成語命中將造成 2 倍傷害。", "log-elem-fire");
+  setActionLog("💥 絕學蓄勢完成！下一次成語命中將發動 180% 破陣穿透傷害。", "log-elem-fire");
 }
+
 function showModal(title, desc, options) {
   if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
   elModalTitle.textContent = title;
@@ -816,7 +911,7 @@ function checkStageClear() {
   if (currentStageIndex >= DUNGEON_STAGES.length - 1) {
     showModal(
       "🏆 殘月江湖・全破通關",
-      `你已成功擊敗血影堂主，帶出《玄天劍譜》殘頁！\n${scene.text}\n最高連擊：${maxCombo}`,
+      `你已成功擊敗終極 BOSS，名揚天下！\n${scene.text}\n最高連擊：${maxCombo}`,
       [
         {
           label: "再戰江湖（重新開始）",
@@ -902,12 +997,16 @@ function startStage(index) {
   const scene = getSceneData(stage.sceneKey);
 
   isStageEnded = false;
-  isResolvingSelection = false;
+  isDragging = false;
   isUltimateReady = false;
-  selectedIndices = [];
+  currentPath = [];
   enemyMaxHp = stage.hp;
   enemyHp = stage.hp;
-  timeLeft = DEFAULT_TIME_SECONDS;
+
+  if (stage.gridSize === 4) timeLeft = 180;
+  else if (stage.gridSize === 5) timeLeft = 165;
+  else if (stage.gridSize === 6) timeLeft = 150;
+  else timeLeft = 120;
 
   if (elStageTitle) {
     elStageTitle.textContent = `第 ${stage.stage} / ${DUNGEON_STAGES.length} 關：${stage.name}`;
@@ -915,11 +1014,11 @@ function startStage(index) {
   updateElementVisuals(stage.element);
   updateSceneImage(scene);
 
-  const board = shuffleMatrixWithGuarantee(stage.gridSize, stage.element);
-  renderGridBoard(board);
+  const matrix = generateMatrixGrid(stage.gridSize, stage.element);
+  renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  setActionLog(`凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！`, "");
+  setActionLog(`凝神聚氣，在奇門方陣中八向相鄰連線四字成語破敵！`, "");
   startTimer();
 }
 
@@ -956,7 +1055,50 @@ function bindEvents() {
   if (elSlotsWrapper) {
     const slotBoxes = elSlotsWrapper.querySelectorAll(".slot-box");
     slotBoxes.forEach((box, idx) => {
-      box.addEventListener("click", () => revertCharSelection(idx));
+      box.addEventListener("click", () => {
+        if (isStageEnded) return;
+        if (idx < currentPath.length) {
+          const popped = currentPath.splice(idx);
+          popped.forEach(p => {
+            if (gridMatrix[p.r] && gridMatrix[p.r][p.c]) {
+              gridMatrix[p.r][p.c].selected = false;
+            }
+          });
+          renderGridBoard(gridMatrix);
+          updateSlotsDisplay();
+        }
+      });
+    });
+  }
+
+  // 雙操作模式支援：點擊 + 指標拖曳劃線
+  if (elMatrixGrid) {
+    elMatrixGrid.addEventListener("pointerdown", (e) => {
+      if (isStageEnded) return;
+      const target = e.target.closest(".matrix-tile");
+      if (!target) return;
+      const r = Number(target.dataset.r);
+      const c = Number(target.dataset.c);
+      isDragging = true;
+      clearSelection();
+      handleTileInteraction(r, c);
+    });
+
+    elMatrixGrid.addEventListener("pointermove", (e) => {
+      if (!isDragging || isStageEnded) return;
+      const elem = document.elementFromPoint(e.clientX, e.clientY);
+      if (!elem) return;
+      const target = elem.closest(".matrix-tile");
+      if (!target) return;
+      const r = Number(target.dataset.r);
+      const c = Number(target.dataset.c);
+      if (!isNaN(r) && !isNaN(c)) {
+        handleTileInteraction(r, c);
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      isDragging = false;
     });
   }
 }
