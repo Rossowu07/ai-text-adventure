@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import time
 import traceback
@@ -15,36 +16,296 @@ ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 NEEDS_DEV = os.environ.get("NEEDS_DEV", "false") == "true"
 NEEDS_ART = os.environ.get("NEEDS_ART", "false") == "true"
 MAX_ROUNDS = 3
+SCRIPT_TIMEOUT_SEC = 600
+
+FATAL_PY_ERROR_RE = re.compile(
+    r"^(?:[A-Za-z_][\w.]*\.)?"
+    r"(SyntaxError|IndentationError|TabError|NameError|UnboundLocalError|ImportError|ModuleNotFoundError)"
+    r":\s*(.+)$",
+    re.MULTILINE,
+)
+PY_FRAME_RE = re.compile(r'File "([^"]+\.py)", line (\d+)')
+FRONTEND_COLON_RE = re.compile(
+    r"(?:^|[/\s\[(])(index\.html|style\.css|engine\.js|data/story\.json):(\d+)"
+)
+FRONTEND_ZH_LINE_RE = re.compile(
+    r"(index\.html|style\.css|engine\.js|data/story\.json)\s*第\s*(\d+)\s*行"
+)
+JSON_LINE_RE = re.compile(r"\bline\s+(\d+)\s+column\s+\d+")
+
+DEPT_NAME_MAP = {
+    "agents/plan_agent.py": "企劃部",
+    "agents/dev_agent.py": "程式設計部",
+    "agents/debug_agent.py": "專職偵錯部",
+    "agents/art_agent.py": "美術設計部",
+    "agents/sec_agent.py": "資安體檢部",
+    "agents/llm_client.py": "共用模型引擎",
+}
 
 TROUBLESHOOT_PROMPT = """
 你是武俠文字冒險網頁遊戲公司的「AI 主管」，目前某部門在執行任務時遇到困難或偵錯未通過。
 你正在召集【企劃部、程式設計部、專職偵錯部】進行跨部門深入探討會議，務必找出根本原因並制定可執行的解決方案。
 
+判讀原則：
+- 請優先依據【報錯檔案關鍵片段（實際原始碼）】與【自動靜態線索】下判斷，切勿憑空猜測未出現的問題。
+- Python 字串內出現全形中文引號「」完全合法；若看到 SyntaxError: invalid character '「'，應優先檢查上方是否漏關三引號或重複貼入舊段落，而不是把中文引號改成半形引號。
+- 程式部白名單僅允許修改 index.html、style.css、engine.js、data/story.json；若問題出在 agents/*.py，請明確指出需由董事長手動修復。
+
 請嚴格輸出以下繁體中文結構（精簡扼要，300 字以內）：
-1. 【問題根因分析】：精準指出是企劃規格不清、語法縮排、DOM ID 不匹配、JSON 結構錯誤（例如外層誤寫成 list 而非 {"scenes": {...}}）或生圖超時。
-2. 【跨部門決議與具體修復步驟】：明確指示程式部或美術部下一輪該修改哪個檔案、哪個函式或欄位，確保一次修復。
+1. 【問題根因分析】：精準指出確切檔案、行號與真實原因。
+2. 【跨部門決議與具體修復步驟】：明確指示下一輪該修改哪個檔案、哪個函式或欄位，確保一次修復。
 """
+
+
+def format_code_block(text: str, lang: str = "") -> str:
+    triple = "`" * 3
+    quad = "`" * 4
+    fence = quad if triple in text else triple
+    return f"{fence}{lang}\n{text}\n{fence}"
+
+
+def normalize_rel_path(raw_path: str) -> str | None:
+    """將日誌路徑正規化並限制在儲存庫白名單內，防止目錄穿越或誤讀機密檔。"""
+    if not raw_path:
+        return None
+    norm = raw_path.strip().replace("\\", "/")
+    match = re.search(
+        r"(?:^|/)(agents/[A-Za-z0-9_]+\.py|index\.html|style\.css|engine\.js|data/story\.json)$",
+        norm,
+    )
+    if not match:
+        return None
+    return match.group(1)
+
+
+def resolve_safe_repo_path(raw_path: str) -> str | None:
+    rel = normalize_rel_path(raw_path)
+    if not rel:
+        return None
+    repo_root = os.path.realpath(os.getcwd())
+    candidate = os.path.realpath(os.path.join(repo_root, rel))
+    try:
+        if os.path.commonpath([repo_root, candidate]) != repo_root:
+            return None
+    except ValueError:
+        return None
+    if os.path.isfile(candidate):
+        return candidate
+    return None
+
+
+def read_file_snippet(raw_path: str, lineno: int, before: int = 15, after: int = 10) -> str:
+    """讀取報錯行前後原始碼並加上行號與 >>> 標記。"""
+    rel = normalize_rel_path(raw_path)
+    full_path = resolve_safe_repo_path(raw_path)
+    if not rel or not full_path:
+        return ""
+    try:
+        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except Exception as e:
+        return f"無法讀取 {rel}：{e}"
+
+    if not lines:
+        return f"檔案：{rel}（空檔案）"
+
+    safe_line = max(1, min(len(lines), lineno))
+    start = max(1, safe_line - before)
+    end = min(len(lines), safe_line + after)
+    formatted = [f"檔案：{rel}（總行數：{len(lines)} 行，顯示第 {start}～{end} 行）"]
+    for idx in range(start, end + 1):
+        marker = ">>>" if idx == safe_line else "   "
+        body = lines[idx - 1][:160]
+        formatted.append(f"{marker} {idx:>4} | {body}")
+    return "\n".join(formatted)[:1800]
+
+
+def scan_python_anomalies(raw_path: str, lineno: int) -> list[str]:
+    """掃描 Python 腳本常見貼碼異常（重複段落、三引號錯位、Tab 混用）。"""
+    hints = []
+    full_path = resolve_safe_repo_path(raw_path)
+    if not full_path or not full_path.endswith(".py"):
+        return hints
+    try:
+        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except Exception:
+        return hints
+
+    import_json_lines = [i for i, ln in enumerate(lines, 1) if ln.strip() == "import json"]
+    if len(import_json_lines) > 1:
+        hints.append(
+            f"檔案內出現多次 `import json`（第 {import_json_lines} 行），疑似貼碼時未清空舊內容造成重複段落。"
+        )
+    def_main_lines = [i for i, ln in enumerate(lines, 1) if re.match(r"^def\s+main\s*\(", ln)]
+    if len(def_main_lines) > 1:
+        hints.append(
+            f"檔案內出現多個 `def main(` 定義（第 {def_main_lines} 行），疑似重複貼入。"
+        )
+
+    tq = '"""'
+    tq_lines = []
+    for i, ln in enumerate(lines[: max(1, lineno)], 1):
+        cnt = ln.count(tq)
+        if cnt > 0:
+            tq_lines.extend([i] * cnt)
+    if tq_lines:
+        recent = tq_lines[-6:]
+        if len(tq_lines) % 2 == 1:
+            hints.append(
+                f"截至第 {lineno} 行前共有 {len(tq_lines)} 個 `{tq}`（奇數個，近期出現於 {recent} 行），"
+                f"代表上方存在未閉合的三引號字串。"
+            )
+        elif lineno > 1:
+            hints.append(
+                f"截至第 {lineno} 行前共有 {len(tq_lines)} 個 `{tq}`（偶數個，近期出現於 {recent} 行）；"
+                f"若報錯落在中文提示詞行，可能是上方某段漏關三引號後與下方 `{tq}` 錯位配對，導致該行裸露。"
+            )
+
+    window_start = max(0, lineno - 6)
+    window_end = min(len(lines), lineno + 5)
+    has_tab = any(
+        "\t" in ln[: len(ln) - len(ln.lstrip(" \t"))]
+        for ln in lines[window_start:window_end]
+    )
+    if has_tab:
+        hints.append(
+            f"第 {window_start + 1}～{window_end} 行附近縮排含有 Tab 字元，建議統一改為 4 格半形空白。"
+        )
+
+    return hints
+
+
+def preflight_syntax_check(script_paths: list[str]) -> dict | None:
+    """開工前先在記憶體內驗證即將執行之 agents/*.py 語法（不執行、不產生 .pyc）。"""
+    for path in script_paths:
+        full_path = resolve_safe_repo_path(path)
+        if not full_path:
+            continue
+        try:
+            with open(full_path, "r", encoding="utf-8") as f:
+                source = f.read()
+            compile(source, path, "exec")
+        except (SyntaxError, IndentationError, TabError) as err:
+            lineno = err.lineno or 1
+            msg = err.msg or str(err)
+            err_type = type(err).__name__
+            return {
+                "script": path,
+                "line": lineno,
+                "error_type": err_type,
+                "summary": f"{err_type}: {msg}（{path} 第 {lineno} 行）",
+                "raw_log": (
+                    f'File "{path}", line {lineno}\n'
+                    f"  {(err.text or '').rstrip()}\n"
+                    f"{err_type}: {msg}"
+                ),
+                "snippet": read_file_snippet(path, lineno, before=15, after=10),
+                "hints": scan_python_anomalies(path, lineno),
+            }
+    return None
+
+
+def detect_fatal_agent_error(log_text: str) -> dict | None:
+    """
+    判定是否為 agents/*.py 自身的致命 Python 錯誤（重試無法自癒）。
+    必須同時符合「Python 致命例外行」與「agents/*.py Traceback 框架」，
+    避免誤攔前端 engine.js 的 node --check SyntaxError。
+    """
+    if not log_text:
+        return None
+    err_matches = FATAL_PY_ERROR_RE.findall(log_text)
+    if not err_matches:
+        return None
+
+    agent_frames = []
+    for raw_file, line_str in PY_FRAME_RE.findall(log_text):
+        rel = normalize_rel_path(raw_file)
+        if rel and rel.startswith("agents/"):
+            agent_frames.append((rel, int(line_str)))
+    if not agent_frames:
+        return None
+
+    err_type, err_msg = err_matches[-1]
+    script_rel, lineno = agent_frames[-1]
+    return {
+        "script": script_rel,
+        "line": lineno,
+        "error_type": err_type,
+        "summary": f"{err_type}: {err_msg.strip()}（{script_rel} 第 {lineno} 行）",
+        "raw_log": log_text[-1000:],
+        "snippet": read_file_snippet(script_rel, lineno, before=15, after=10),
+        "hints": scan_python_anomalies(script_rel, lineno),
+    }
+
+
+def extract_error_snippets(error_detail: str) -> tuple[str, list[str]]:
+    """從錯誤訊息解析報錯檔案與行號，最多回傳 2 段關鍵原始碼與靜態線索。"""
+    targets = []
+    seen = set()
+
+    def add_target(raw_file: str, line_num: int):
+        rel = normalize_rel_path(raw_file)
+        if not rel:
+            return
+        key = (rel, line_num)
+        if key not in seen and len(targets) < 2:
+            seen.add(key)
+            targets.append(key)
+
+    py_hits = [
+        (normalize_rel_path(f), int(ln))
+        for f, ln in PY_FRAME_RE.findall(error_detail)
+        if normalize_rel_path(f) and normalize_rel_path(f).startswith("agents/")
+    ]
+    if py_hits:
+        add_target(py_hits[-1][0], py_hits[-1][1])
+
+    for f, ln in FRONTEND_COLON_RE.findall(error_detail):
+        add_target(f, int(ln))
+    for f, ln in FRONTEND_ZH_LINE_RE.findall(error_detail):
+        add_target(f, int(ln))
+    if "story.json" in error_detail:
+        m_json = JSON_LINE_RE.search(error_detail)
+        if m_json:
+            add_target("data/story.json", int(m_json.group(1)))
+
+    blocks = []
+    all_hints = []
+    for rel, ln in targets:
+        snip = read_file_snippet(rel, ln, before=12, after=8)
+        if snip:
+            blocks.append(snip)
+        if rel.endswith(".py"):
+            all_hints.extend(scan_python_anomalies(rel, ln))
+    return "\n\n".join(blocks), all_hints
 
 
 def notify_discord(msg: str):
     print(msg)
     if not DISCORD_WEBHOOK_URL:
         return
+
     chunks = []
     current = ""
-    for line in msg.splitlines(keepends=True):
-        if len(current) + len(line) > 1900:
-            if current.strip():
-                chunks.append(current.strip())
-            current = line
-        else:
-            current += line
+    for raw_line in msg.splitlines(keepends=True):
+        # 避免超長單行突破 Discord 2,000 字元上限
+        segments = [raw_line[i : i + 1900] for i in range(0, len(raw_line), 1900)] or [""]
+        for seg in segments:
+            if len(current) + len(seg) > 1900:
+                if current.strip():
+                    chunks.append(current.strip())
+                current = seg
+            else:
+                current += seg
     if current.strip():
         chunks.append(current.strip())
 
     for idx, chunk in enumerate(chunks):
         try:
-            requests.post(DISCORD_WEBHOOK_URL, json={"content": chunk}, timeout=15)
+            resp = requests.post(DISCORD_WEBHOOK_URL, json={"content": chunk}, timeout=15)
+            if resp.status_code >= 400:
+                print(f"Discord 推播回傳異常狀態碼：{resp.status_code}")
             if idx < len(chunks) - 1:
                 time.sleep(1)
         except Exception as e:
@@ -55,47 +316,71 @@ def post_issue_comment(body: str):
     if not (GITHUB_TOKEN and GITHUB_REPO and ISSUE_NUMBER):
         return
     try:
-        requests.post(
+        resp = requests.post(
             f"https://api.github.com/repos/{GITHUB_REPO}/issues/{ISSUE_NUMBER}/comments",
             headers={
                 "Authorization": f"Bearer {GITHUB_TOKEN}",
                 "Accept": "application/vnd.github+json",
             },
-            json={"body": body},
+            json={"body": body[:60000]},
             timeout=15,
         )
+        if resp.status_code >= 400:
+            print(f"GitHub Issue 留言回傳異常狀態碼：{resp.status_code}")
     except Exception as e:
         print(f"GitHub Issue 留言失敗：{e}")
 
 
 def run_dept_script(script_path: str, extra_env: dict = None) -> tuple[bool, str]:
+    if not os.path.exists(script_path):
+        return False, f"找不到部門腳本：{script_path}"
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    proc = subprocess.run(
-        ["python", script_path],
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    output = (proc.stdout + "\n" + proc.stderr).strip()
-    return proc.returncode == 0, output[-800:]
+    try:
+        proc = subprocess.run(
+            ["python", script_path],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SCRIPT_TIMEOUT_SEC,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"執行逾時（超過 {SCRIPT_TIMEOUT_SEC} 秒）：{script_path}"
+
+    stdout = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
+    parts = []
+    if stdout:
+        parts.append(stdout[-800:])
+    if stderr:
+        parts.append(stderr[-1800:])
+    return proc.returncode == 0, "\n".join(parts).strip()
 
 
 def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
-    """AI 主管召集相關部門深入探討問題並產出具體解決方案"""
-    context_snippets = []
+    """AI 主管召集相關部門深入探討問題（優先讀取實際報錯檔關鍵片段）。"""
+    error_snippets, anomaly_hints = extract_error_snippets(error_detail)
+    context_blocks = []
+    if error_snippets:
+        context_blocks.append(f"【報錯檔案關鍵片段（實際原始碼）】\n{error_snippets}")
+    if anomaly_hints:
+        context_blocks.append("【自動靜態線索】\n" + "\n".join(f"- {h}" for h in anomaly_hints))
+
+    frontend_previews = []
     for path in ["index.html", "engine.js", "data/story.json"]:
         if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as f:
-                context_snippets.append(f"=== {path}（前 2000 字） ===\n{f.read()[:2000]}")
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                frontend_previews.append(f"=== {path}（前 1000 字） ===\n{f.read()[:1000]}")
+    if frontend_previews:
+        context_blocks.append("【前端檔案摘要參考】\n" + "\n\n".join(frontend_previews))
 
     prompt = (
         f"【卡關部門】：{dept_label}\n"
         f"【原始錯誤與異常現象】：\n{error_detail}\n\n"
-        f"【相關程式碼現況】：\n" + "\n\n".join(context_snippets)
+        + "\n\n".join(context_blocks)
     )
     try:
         resolution = call_gemini(
@@ -105,7 +390,55 @@ def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
         )
         return resolution.strip()
     except Exception as e:
-        return f"【問題根因分析】{error_detail}\n【跨部門決議】請針對上述錯誤直接修正對應檔案與欄位。（會診模型呼叫異常：{e}）"
+        return (
+            f"【問題根因分析】{error_detail[:300]}\n"
+            f"【跨部門決議】請針對上述錯誤與關鍵片段修正對應檔案與欄位。（會診模型呼叫異常：{e}）"
+        )
+
+
+def build_fatal_report(fatal: dict, dept_status: dict, discussion_logs: list[str]) -> str:
+    status_lines = [f"- **{dept}**：{st}" for dept, st in dept_status.items()]
+    hint_lines = (
+        "\n".join(f"- {h}" for h in fatal["hints"])
+        if fatal.get("hints")
+        else "- 請核對下方標記 `>>>` 的報錯行及其上方數行之引號、括號、縮排或變數定義。"
+    )
+    snippet_block = format_code_block(fatal.get("snippet") or "（無法讀取報錯檔案內容）", "python")
+    raw_block = format_code_block(fatal.get("raw_log") or fatal["summary"], "text")
+    discussion_section = (
+        "\n\n### 🧠 先前跨部門會診紀錄\n" + "\n\n".join(discussion_logs)
+        if discussion_logs
+        else ""
+    )
+
+    return (
+        f"🛑 **【AI 主管緊急停機通報：部門腳本致命錯誤】Issue #{ISSUE_NUMBER}**\n"
+        f"偵測到自動化腳本自身發生無法透過重試修復的 Python 錯誤，**已立即停機**以節省額度與時間。\n\n"
+        f"- **問題檔案**：`{fatal['script']}`（第 **{fatal['line']}** 行）\n"
+        f"- **錯誤類型**：`{fatal['error_type']}`\n"
+        f"- **錯誤摘要**：{fatal['summary']}\n\n"
+        f"### 📊 各部門執行狀況\n" + "\n".join(status_lines) + "\n\n"
+        f"### 🔎 自動靜態線索\n{hint_lines}\n\n"
+        f"### 📄 報錯檔案關鍵片段（`>>>` 為報錯行）\n{snippet_block}\n\n"
+        f"### 🧾 原始錯誤訊息\n{raw_block}"
+        f"{discussion_section}\n\n"
+        f"### 👉 請董事長處理\n"
+        f"執行部門受白名單限制，僅能修改前端遊戲檔，無法自動修改 `agents/*.py`。"
+        f"請手動修復 `{fatal['script']}` 並按下 **Commit changes** 後，再回到本 Issue **重新留言 `/開工`** 啟動新流程。"
+    )
+
+
+def halt_on_fatal_error(fatal: dict, dept_status: dict, discussion_logs: list[str], stage_note: str):
+    dept_name = DEPT_NAME_MAP.get(fatal["script"])
+    if dept_name:
+        dept_status[dept_name] = stage_note
+    for dept, st in list(dept_status.items()):
+        if st == "待執行":
+            dept_status[dept] = "⏸️ 已中止（等待腳本修復後再執行）"
+    report = build_fatal_report(fatal, dept_status, discussion_logs)
+    post_issue_comment(report)
+    notify_discord(report)
+    raise SystemExit(1)
 
 
 def inspect_dev() -> list[str]:
@@ -117,7 +450,10 @@ def inspect_dev() -> list[str]:
         return [f"story.json 解析失敗：{e}"]
 
     if not isinstance(story, dict):
-        return [f"story.json 最外層格式錯誤：必須為 JSON 物件（dict），目前卻是 {type(story).__name__}，請改為 {{\"scenes\": {{\"start\": ...}}}} 結構"]
+        return [
+            f"story.json 最外層格式錯誤：必須為 JSON 物件（dict），目前卻是 {type(story).__name__}，"
+            f'請改為 {{"scenes": {{"start": ...}}}} 結構'
+        ]
 
     scenes = story.get("scenes")
     if not isinstance(scenes, dict) or not scenes:
@@ -146,7 +482,7 @@ def inspect_art() -> list[str]:
         return ["無法讀取 story.json 檢查圖片"]
 
     if not isinstance(story, dict) or not isinstance(story.get("scenes"), dict):
-        return ["story.json 結構非標準 {\"scenes\": {...}} 物件，無法檢查插圖"]
+        return ['story.json 結構非標準 {"scenes": {...}} 物件，無法檢查插圖']
 
     for sid, sdata in story["scenes"].items():
         if isinstance(sdata, dict):
@@ -165,11 +501,29 @@ def run_pipeline():
     last_art_summary = ""
     discussion_logs = []
     dept_status = {
-        "企劃部": "未派工",
+        "企劃部": "待執行" if dev_pending else "未派工",
         "程式設計部": "待執行" if dev_pending else "無須異動",
         "專職偵錯部": "待執行" if dev_pending else "無須異動",
         "美術設計部": "待執行" if art_pending else "無須異動",
     }
+
+    # 步驟 -1：開工前語法體檢（提早攔截 SyntaxError / IndentationError / TabError）
+    scripts_to_check = []
+    if dev_pending:
+        scripts_to_check.extend(["agents/plan_agent.py", "agents/dev_agent.py", "agents/debug_agent.py"])
+    if art_pending:
+        scripts_to_check.append("agents/art_agent.py")
+    if os.path.exists("agents/sec_agent.py"):
+        scripts_to_check.append("agents/sec_agent.py")
+
+    preflight_fatal = preflight_syntax_check(scripts_to_check)
+    if preflight_fatal:
+        halt_on_fatal_error(
+            preflight_fatal,
+            dept_status,
+            discussion_logs,
+            "🛑 開工前語法檢查未通過（已立即停機）",
+        )
 
     # 步驟 0：只要涉及遊戲開發或介面玩法修改，先由「企劃部」產出執行規格書
     if dev_pending:
@@ -182,6 +536,14 @@ def run_pipeline():
                 plan_spec_text = f.read().strip()
             dept_status["企劃部"] = "✅ 已產出《遊戲企劃執行規格書》"
         else:
+            fatal = detect_fatal_agent_error(plan_log)
+            if fatal:
+                halt_on_fatal_error(
+                    fatal,
+                    dept_status,
+                    discussion_logs,
+                    "🛑 腳本執行發生致命錯誤（已立即停機）",
+                )
             dept_status["企劃部"] = f"⚠️ 規格書產出異常（{plan_log[:120]}），改依主管交辦單直接施工"
             plan_spec_text = ISSUE_BODY
 
@@ -196,6 +558,14 @@ def run_pipeline():
                 {"PLAN_SPEC": plan_spec_text, "FIX_HINT": dev_fix_hint},
             )
             if not ok:
+                fatal = detect_fatal_agent_error(log)
+                if fatal:
+                    halt_on_fatal_error(
+                        fatal,
+                        dept_status,
+                        discussion_logs,
+                        "🛑 腳本執行發生致命錯誤（已立即停機）",
+                    )
                 dept_status["程式設計部"] = "❌ 執行腳本異常"
                 dept_status["專職偵錯部"] = "⏸️ 等待程式部產出檔案後才能偵錯"
                 resolution = deep_troubleshoot("程式設計部（腳本執行異常）", log)
@@ -214,6 +584,14 @@ def run_pipeline():
                         dept_status["專職偵錯部"] = "✅ 通過語法、DOM ID 與邏輯全套偵錯"
                         round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
                     else:
+                        fatal = detect_fatal_agent_error(dbg_log)
+                        if fatal:
+                            halt_on_fatal_error(
+                                fatal,
+                                dept_status,
+                                discussion_logs,
+                                "🛑 腳本執行發生致命錯誤（已立即停機）",
+                            )
                         dept_status["程式設計部"] = "⚠️ 偵錯發現問題，修復中"
                         dept_status["專職偵錯部"] = "⚠️ 攔截到 Bug，退回重修"
                         resolution = deep_troubleshoot("程式設計部＋專職偵錯部（Bug 會診）", dbg_log)
@@ -235,6 +613,14 @@ def run_pipeline():
         if art_pending:
             ok, log = run_dept_script("agents/art_agent.py")
             if not ok:
+                fatal = detect_fatal_agent_error(log)
+                if fatal:
+                    halt_on_fatal_error(
+                        fatal,
+                        dept_status,
+                        discussion_logs,
+                        "🛑 腳本執行發生致命錯誤（已立即停機）",
+                    )
                 dept_status["美術設計部"] = "❌ 執行腳本異常"
                 resolution = deep_troubleshoot("美術設計部（生圖腳本異常）", log)
                 last_art_summary = "美術部執行腳本異常（詳見上方會診根因）"
@@ -301,11 +687,11 @@ def run_pipeline():
 def main():
     try:
         run_pipeline()
-    except Exception as fatal_err:
+    except Exception:
         err_trace = traceback.format_exc()[-1000:]
         emergency_msg = (
             f"🚨 **【AI 主管系統異常緊急回報】Issue #{ISSUE_NUMBER}**\n"
-            f"督導管線執行期間發生未預期例外：\n```text\n{err_trace}\n```"
+            f"督導管線執行期間發生未預期例外：\n{format_code_block(err_trace, 'text')}"
         )
         post_issue_comment(emergency_msg)
         notify_discord(emergency_msg)
