@@ -768,7 +768,10 @@ function handleTileInteraction(r, c) {
   const tile = gridMatrix[r][c];
   if (!tile) return;
 
-  // 點擊已選中的最後一個元素：回退一格
+  // 若已經選中 4 個字，鎖定直到結算完成
+  if (currentPath.length >= 4) return;
+
+  // 若點擊最後選中的那個，取消最後一格
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (last.r === r && last.c === c) {
@@ -783,9 +786,6 @@ function handleTileInteraction(r, c) {
       return;
     }
   }
-
-  // 若已經選中 4 個字，忽略
-  if (currentPath.length >= 4) return;
 
   // 若已被選中但不是最後一個，忽略
   if (tile.selected) return;
@@ -804,9 +804,9 @@ function handleTileInteraction(r, c) {
       if (targetEl) {
         targetEl.classList.remove("qi-blocked");
         targetEl.style.animation = "none";
-        void targetEl.offsetWidth; // 強制 Reflow
-        targetEl.classList.add("qi-blocked");
+        void targetEl.offsetWidth; // 觸發 Reflow
         targetEl.style.animation = "";
+        targetEl.classList.add("qi-blocked");
       }
       updateActionLog("真氣受阻！僅能依照四向（上、下、左、右）經絡運功破陣。");
       return;
@@ -1222,8 +1222,8 @@ function bindEvents() {
   if (elSlotsWrapper) {
     const slotBoxes = elSlotsWrapper.querySelectorAll(".slot-box");
     slotBoxes.forEach((box, idx) => {
-      box.addEventListener("click", () => {
-        if (isStageEnded) return;
+        box.addEventListener("click", () => {
+        if (isStageEnded || currentPath.length >= 4) return;
         if (idx < currentPath.length) {
           const popped = currentPath.splice(idx);
           popped.forEach(p => {
@@ -1238,35 +1238,43 @@ function bindEvents() {
     });
   }
 
-  // 四向正相鄰操作支援：點擊 + 指標拖曳劃線
+  // 奇門方陣互動（同時支援逐格點擊與滑動拖曳）
   if (elMatrixGrid) {
+    let lastHoverKey = "";
+
     elMatrixGrid.addEventListener("pointerdown", (e) => {
-      if (isStageEnded) return;
+      if (isStageEnded || currentPath.length >= 4) return;
       const target = e.target.closest(".matrix-tile");
       if (!target) return;
       const r = Number(target.dataset.r);
       const c = Number(target.dataset.c);
+      if (isNaN(r) || isNaN(c)) return;
       isDragging = true;
-      clearSelection();
+      lastHoverKey = `${r},${c}`;
       handleTileInteraction(r, c);
     });
 
     elMatrixGrid.addEventListener("pointermove", (e) => {
-      if (!isDragging || isStageEnded) return;
+      if (!isDragging || isStageEnded || currentPath.length >= 4) return;
       const elem = document.elementFromPoint(e.clientX, e.clientY);
       if (!elem) return;
       const target = elem.closest(".matrix-tile");
       if (!target) return;
       const r = Number(target.dataset.r);
       const c = Number(target.dataset.c);
-      if (!isNaN(r) && !isNaN(c)) {
-        handleTileInteraction(r, c);
-      }
+      if (isNaN(r) || isNaN(c)) return;
+      const key = `${r},${c}`;
+      if (key === lastHoverKey) return;
+      lastHoverKey = key;
+      handleTileInteraction(r, c);
     });
 
-    window.addEventListener("pointerup", () => {
+    const stopDragging = () => {
       isDragging = false;
-    });
+      lastHoverKey = "";
+    };
+    window.addEventListener("pointerup", stopDragging);
+    window.addEventListener("pointercancel", stopDragging);
   }
 }
 
