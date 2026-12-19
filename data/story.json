@@ -1,4 +1,59 @@
 {
+  "patrol_system": {
+    "version": "1.0.0",
+    "affix": {
+      "id": "mist_veil",
+      "name": "寒潭霧鎖",
+      "desc": "水屬性成語傷害提升50%，但文字盤中隨機2格覆蓋黑霧，選中黑霧格扣減 5% 內力。"
+    },
+    "tasks": [
+      {
+        "id": "task_elem_water",
+        "title": "暗哨水行盤查",
+        "desc": "破陣中施展 2 次水行成語",
+        "target": 2,
+        "type": "elem_match",
+        "element": "water",
+        "reward": {
+          "desc": "氣血與內力恢復 30%",
+          "heal_hp": 30,
+          "heal_mp": 30
+        }
+      },
+      {
+        "id": "task_tactical_skill",
+        "title": "氣勁實戰演練",
+        "desc": "累計發動心眼或宗師絕學 2 次",
+        "target": 2,
+        "type": "tactical_use",
+        "reward": {
+          "desc": "氣血與內力恢復 30%",
+          "heal_hp": 30,
+          "heal_mp": 30
+        }
+      },
+      {
+        "id": "task_special_fugitive",
+        "title": "六扇門通緝：草上飛",
+        "desc": "擊破特異巡檢副本【草上飛・段七】",
+        "target": 1,
+        "type": "special_bounty",
+        "stage_id": "bounty_duan7",
+        "reward": {
+          "desc": "修為閱歷+200、解鎖甲級印信",
+          "heal_hp": 40,
+          "heal_mp": 40
+        }
+      }
+    ],
+    "final_reward": {
+      "title": "六扇門犒賞寶匣",
+      "desc": "俠客獲得【定風珠】效果：次關敵方起手延遲 15 秒，全屬性內力完全恢復 100%。",
+      "heal_hp": 100,
+      "heal_mp": 100,
+      "buff": "delay_enemy_15s"
+    }
+  },
   "scenes": {
     "start": {
       "title": "01｜血影荒廟・破瓦穿雨",
@@ -87,13 +142,39 @@
       "image": "assets/scenes/jianghu_dawn.jpg",
       "choices": []
     },
-    "daily_patrol": {
-      "title": "江湖巡檢令：執行中",
-      "text": "六扇門頒布今日緝凶懸賞，方陣周遭似有殘墨迷局。速清陣中字盤，以證江湖威名。",
-      "image": "assets/scenes/start.jpg",
+    "patrol_bounty_start": {
+      "title": "六扇門甲級通緝令・段七",
+      "text": "通緝重犯『草上飛・段七』，此賊輕功詭譎，精於在煙水迷霧中暗度陳倉。六扇門下令於寒潭渡口截殺，限時 60 秒生擒，絕不可令其遁入萬山。",
+      "image": "assets/scenes/bounty_duan7.jpg",
       "choices": [
         {
-          "text": "領命，即刻展開巡檢",
+          "text": "即刻拔劍緝凶",
+          "next_scene": "bounty_duan7"
+        },
+        {
+          "text": "暫緩行動，重回原陣",
+          "next_scene": "start"
+        }
+      ]
+    },
+    "bounty_duan7": {
+      "title": "特異巡檢・寒潭捉賊",
+      "text": "寒潭渡口細雨綿綿，水霧瀰漫。『草上飛・段七』立於殘破浮木之上，陰鷙眼神死死盯著來人，手中透骨釘寒芒若隱若現，黑霧陣陣襲來！",
+      "image": "assets/scenes/bounty_duan7.jpg",
+      "choices": [
+        {
+          "text": "施展擒拿，破霧鎖敵",
+          "next_scene": "patrol_bounty_victory"
+        }
+      ]
+    },
+    "patrol_bounty_victory": {
+      "title": "寒潭伏寇・繩之以法",
+      "text": "段七氣脈渙散，單膝跪地咳血，已被玄鐵鎖鏈制伏。六扇門差役隨即上前押解歸案，今日通緝功德圓滿。",
+      "image": "assets/scenes/bounty_capture.jpg",
+      "choices": [
+        {
+          "text": "回歸江湖推關",
           "next_scene": "start"
         }
       ]
