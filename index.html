@@ -21,9 +21,12 @@
           </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
-        <!-- 規格二：新增「巡檢令狀」入口 -->
-        <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0">
-          【江湖巡檢令：待發 (0/3)】
+        <!-- 規格更新：頂部橫幅六扇門巡檢令入口 -->
+        <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0" aria-label="打開江湖巡檢令">
+          <span class="patrol-badge-icon">📜</span>
+          <span id="patrol-banner-title">【六扇門巡檢令】</span>
+          <span id="patrol-banner-progress" class="patrol-progress-count">今日進度：0 / 3</span>
+          <span id="patrol-notice-glow" class="patrol-notice-glow hidden">可領賞</span>
         </div>
         <!-- 過關短句江湖行跡列 -->
         <div id="jianghu-trail-bar" class="jianghu-trail-bar hidden">
@@ -82,14 +85,14 @@
       <div class="element-climate-bar">
         <div id="prompt-element-indicator" class="element-indicator water">
           <span class="indicator-icon">💧</span>
-          <span class="indicator-name">天候氣勁：水 (行雲流水)</span>
+          <span id="indicator-name" class="indicator-name">天候氣勁：水 (行雲流水)</span>
         </div>
         <div id="climate-effect-desc" class="climate-effect-desc">
           水屬性招式威能提升 50%
         </div>
       </div>
 
-      <!-- 下層：即時選字與戰術按鈕框 (依最新介面規格) -->
+      <!-- 下層：即時選字與戰術按鈕框 -->
       <div class="combat-prompt-bar">
         <div class="prompt-left">
           <span class="prompt-tag">當前招式：</span>
@@ -117,11 +120,21 @@
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
 
-    <!-- 互動彈跳層 -->
+    <!-- 互動彈跳層（羊皮密卷規格） -->
     <div id="modal-overlay" class="modal-overlay hidden">
-      <div class="modal-content">
-        <h2 id="modal-title" class="modal-title"></h2>
-        <p id="modal-desc" class="modal-desc"></p>
+      <div class="modal-parchment-scroll">
+        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉密卷">×</button>
+        <div class="scroll-header">
+          <h2 id="modal-title" class="parchment-title">六扇門懸賞密卷</h2>
+          <div id="modal-affix-tag" class="parchment-affix">本日詞綴：【寒潭霧鎖】</div>
+        </div>
+        <p id="modal-desc" class="modal-desc hidden"></p>
+        <div id="modal-task-list" class="parchment-task-list">
+          <!-- 動態渲染三項任務卡片 -->
+        </div>
+        <div id="modal-final-reward" class="parchment-reward-box">
+          <!-- 寶匣領取區塊 -->
+        </div>
         <div id="modal-options" class="modal-options"></div>
       </div>
     </div>

@@ -146,15 +146,38 @@ const FALLBACK_STORY = {
       image: "assets/scenes/jianghu_dawn.jpg",
       choices: []
     },
-    daily_patrol: {
-      title: "江湖巡檢令：執行中",
-      text: "六扇門頒布今日緝凶懸賞，方陣周遭似有殘墨迷局。速清陣中字盤，以證江湖威名。",
-      image: "assets/scenes/start.jpg",
+    patrol_bounty_start: {
+      title: "六扇門甲級通緝令・段七",
+      text: "通緝重犯『草上飛・段七』，此賊輕功詭譎，精於在煙水迷霧中暗度陳倉。六扇門下令於寒潭渡口截殺，限時 60 秒生擒，絕不可令其遁入萬山。",
+      image: "assets/scenes/bounty_duan7.jpg",
       choices: [
-        { text: "領命，即刻展開巡檢", next_scene: "start" }
+        { text: "即刻拔劍緝凶", next_scene: "bounty_duan7" },
+        { text: "暫緩行動，重回原陣", next_scene: "start" }
+      ]
+    },
+    patrol_bounty_victory: {
+      title: "寒潭伏寇・繩之以法",
+      text: "段七氣脈渙散，單膝跪地咳血，已被玄鐵鎖鏈制伏。六扇門差役隨即上前押解歸案，今日通緝功德圓滿。",
+      image: "assets/scenes/bounty_capture.jpg",
+      choices: [
+        { text: "回歸江湖推關", next_scene: "start" }
       ]
     }
   }
+};
+
+const BOUNTY_STAGE_CONFIG = {
+  isBounty: true,
+  stage: 99,
+  name: "特異巡檢・寒潭捉賊",
+  enemy: "草上飛・段七",
+  title: "江洋大盜（弱點：金、水）",
+  element: "water",
+  hp: 90,
+  sceneKey: "patrol_bounty_start",
+  gridSize: 4,
+  timeLimit: 60,
+  hasMist: true
 };
 
 const DUNGEON_STAGES = [
@@ -186,10 +209,25 @@ const DUNGEON_STAGES = [
 ];
 
 const DEFAULT_SLOT_CHARS = ["虛", "位", "以", "待"];
-const PATROL_STORAGE_KEY = "wuxia_daily_patrol_v1";
+const PATROL_STORAGE_KEY = "CYJH_PATROL_STATE";
+
+let patrolState = {
+  date: "2023-12-19",
+  tasks: {
+    task_elem_water: { current: 0, target: 2, claimed: false },
+    task_tactical_skill: { current: 0, target: 2, claimed: false },
+    task_special_fugitive: { current: 0, target: 1, claimed: false }
+  },
+  finalClaimed: false,
+  savedStage: null
+};
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
+let currentActiveStage = DUNGEON_STAGES[0];
+let isBountyMode = false;
+let enemyDelayBuff = false;
+
 let gridMatrix = [];
 let currentPath = [];
 let currentStageAttrIdiom = "";
@@ -214,13 +252,14 @@ let isStageEnded = false;
 let isDragging = false;
 let trailTimeoutId = null;
 let resonanceTimeoutId = null;
-let patrolCount = 0;
 
 let elAlertOverlay;
 let elStageTitle;
 let elElementBadge;
 let elBattleTimer;
 let elPatrolBanner;
+let elPatrolBannerProgress;
+let elPatrolNoticeGlow;
 let elTrailBar;
 let elTrailText;
 let elProgressBar;
@@ -245,8 +284,12 @@ let elBtnUltimate;
 let elActionLog;
 let elMatrixGrid;
 let elModalOverlay;
+let elModalCloseBtn;
 let elModalTitle;
 let elModalDesc;
+let elModalAffixTag;
+let elModalTaskList;
+let elModalFinalReward;
 let elModalOptions;
 
 function initDomRefs() {
@@ -255,6 +298,8 @@ function initDomRefs() {
   elElementBadge = document.getElementById("element-badge");
   elBattleTimer = document.getElementById("battle-timer");
   elPatrolBanner = document.getElementById("patrol-entry-banner");
+  elPatrolBannerProgress = document.getElementById("patrol-banner-progress");
+  elPatrolNoticeGlow = document.getElementById("patrol-notice-glow");
   elTrailBar = document.getElementById("jianghu-trail-bar");
   elTrailText = document.getElementById("trail-text");
   elProgressBar = document.getElementById("dungeon-progress-bar");
@@ -279,8 +324,12 @@ function initDomRefs() {
   elActionLog = document.getElementById("action-log");
   elMatrixGrid = document.getElementById("matrix-grid");
   elModalOverlay = document.getElementById("modal-overlay");
+  elModalCloseBtn = document.getElementById("modal-close-btn");
   elModalTitle = document.getElementById("modal-title");
   elModalDesc = document.getElementById("modal-desc");
+  elModalAffixTag = document.getElementById("modal-affix-tag");
+  elModalTaskList = document.getElementById("modal-task-list");
+  elModalFinalReward = document.getElementById("modal-final-reward");
   elModalOptions = document.getElementById("modal-options");
 }
 
@@ -292,37 +341,78 @@ function getTodayKey() {
   return `${y}-${m}-${d}`;
 }
 
-function loadPatrolProgress() {
+function initPatrolState() {
+  const today = getTodayKey();
   try {
     const raw = localStorage.getItem(PATROL_STORAGE_KEY);
-    if (!raw) return 0;
-    const data = JSON.parse(raw);
-    if (data && data.date === getTodayKey() && typeof data.count === "number") {
-      return Math.min(3, Math.max(0, data.count));
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.date === today && data.tasks) {
+        patrolState = data;
+        return;
+      }
     }
   } catch (e) {
-    // 略過限制
+    // 忽略錯誤直接初始化
   }
-  return 0;
+  patrolState = {
+    date: today,
+    tasks: {
+      task_elem_water: { current: 0, target: 2, claimed: false },
+      task_tactical_skill: { current: 0, target: 2, claimed: false },
+      task_special_fugitive: { current: 0, target: 1, claimed: false }
+    },
+    finalClaimed: false,
+    savedStage: null
+  };
+  savePatrolState();
 }
 
-function savePatrolProgress(count) {
+function savePatrolState() {
   try {
-    localStorage.setItem(
-      PATROL_STORAGE_KEY,
-      JSON.stringify({ date: getTodayKey(), count: count })
-    );
+    localStorage.setItem(PATROL_STORAGE_KEY, JSON.stringify(patrolState));
   } catch (e) {
-    // 略過限制
+    // 略過儲存例外
   }
+}
+
+function updatePatrolProgress(taskId, delta) {
+  if (!patrolState.tasks || !patrolState.tasks[taskId]) return;
+  const task = patrolState.tasks[taskId];
+  task.current = Math.min(task.target, task.current + delta);
+  savePatrolState();
+  updatePatrolBanner();
 }
 
 function updatePatrolBanner() {
-  if (!elPatrolBanner) return;
-  if (patrolCount >= 3) {
-    elPatrolBanner.textContent = "【江湖巡檢令：已完成 (3/3)】";
-  } else {
-    elPatrolBanner.textContent = `【江湖巡檢令：待發 (${patrolCount}/3)】`;
+  let completedCount = 0;
+  let hasUnclaimed = false;
+
+  const taskKeys = Object.keys(patrolState.tasks);
+  taskKeys.forEach(key => {
+    const task = patrolState.tasks[key];
+    if (task.current >= task.target) {
+      completedCount++;
+      if (!task.claimed) hasUnclaimed = true;
+    }
+  });
+
+  if (completedCount === 3 && !patrolState.finalClaimed) {
+    hasUnclaimed = true;
+  }
+
+  if (elPatrolBannerProgress) {
+    elPatrolBannerProgress.textContent = `今日進度：${completedCount} / 3`;
+  } else if (elPatrolBanner) {
+    elPatrolBanner.textContent = `【六扇門巡檢令：${completedCount} / 3】`;
+  }
+
+  if (elPatrolNoticeGlow) {
+    if (hasUnclaimed) {
+      elPatrolNoticeGlow.classList.remove("hidden");
+    } else {
+      elPatrolNoticeGlow.classList.add("hidden");
+    }
   }
 }
 
@@ -463,7 +553,7 @@ function startTimer() {
     if (timeLeft === 0) {
       stopTimer();
       isStageEnded = true;
-      showDefeatModal("時限已至，氣息渙散，遭敵軍包圍。");
+      showDefeatModal("時限已至，氣息渙散，通緝敵勢趁亂遁走。");
     }
   }, 1000);
 }
@@ -491,8 +581,11 @@ function updateElementVisuals(element) {
 }
 
 function updateStatusUI() {
-  const stage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
-  const progressPct = Math.round(((currentStageIndex + 1) / DUNGEON_STAGES.length) * 100);
+  const stage = currentActiveStage;
+  const progressPct = isBountyMode
+    ? 100
+    : Math.round(((currentStageIndex + 1) / DUNGEON_STAGES.length) * 100);
+
   if (elProgressBar) elProgressBar.style.width = `${progressPct}%`;
   if (elPlayerHpText) elPlayerHpText.textContent = `${playerHp} / ${playerMaxHp}`;
   if (elPlayerHpBar) elPlayerHpBar.style.width = `${Math.max(0, Math.round((playerHp / playerMaxHp) * 100))}%`;
@@ -567,7 +660,7 @@ function tryEmbedIdiom(matrix, word) {
     }
   }
 
-  // 備援保底：在剩餘空格中尋找四向直行或直列
+  // 直橫保底
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c <= gridSize - 4; c++) {
       let canPlace = true;
@@ -601,21 +694,19 @@ function tryEmbedIdiom(matrix, word) {
   return false;
 }
 
-function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
+function generateMatrixGrid(gridSize, element, resetStageFlags = true, hasMist = false) {
   if (resetStageFlags) {
     attrIdiomSolved = false;
     genIdiomsSolvedCount = 0;
     usedGenIdiomsThisStage.clear();
   }
 
-  // 1. 挑選關卡屬性成語（主目標）
   const attrPool = ALL_IDIOMS.filter(item => item.element === element);
   const selectedAttrObj = (attrPool.length > 0)
     ? attrPool[Math.floor(Math.random() * attrPool.length)]
     : ALL_IDIOMS[0];
   currentStageAttrIdiom = selectedAttrObj.word;
 
-  // 2. 挑選通用無屬性成語（副目標，排除本關已使用的成語並排除當前屬性成語）
   const allGeneralCandidates = [
     ...EXTRA_GENERAL_IDIOMS,
     ...ALL_IDIOMS.filter(item => item.element !== element)
@@ -628,7 +719,6 @@ function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
     currentGenIdioms.push(pickedGen);
     usedGenIdiomsThisStage.add(pickedGen);
   } else {
-    // 題庫用盡時降級抽題
     const fallbackGen = EXTRA_GENERAL_IDIOMS[Math.floor(Math.random() * EXTRA_GENERAL_IDIOMS.length)].word;
     currentGenIdioms.push(fallbackGen);
   }
@@ -641,7 +731,7 @@ function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
     for (let r = 0; r < gridSize; r++) {
       const rowArr = [];
       for (let c = 0; c < gridSize; c++) {
-        rowArr.push({ r, c, char: "", selected: false });
+        rowArr.push({ r, c, char: "", selected: false, isMist: false });
       }
       matrix.push(rowArr);
     }
@@ -661,13 +751,12 @@ function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
     }
   }
 
-  // 極限備援保底：若隨機嵌入皆未成，強制在第 0 列與第 1 列依序擺放
   if (!generationSuccess) {
     matrix = [];
     for (let r = 0; r < gridSize; r++) {
       const rowArr = [];
       for (let c = 0; c < gridSize; c++) {
-        rowArr.push({ r, c, char: "", selected: false });
+        rowArr.push({ r, c, char: "", selected: false, isMist: false });
       }
       matrix.push(rowArr);
     }
@@ -683,13 +772,27 @@ function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
     }
   }
 
-  // 填充剩餘空格
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c < gridSize; c++) {
       if (!matrix[r][c].char) {
         matrix[r][c].char = FILLER_CHARS[Math.floor(Math.random() * FILLER_CHARS.length)];
       }
     }
+  }
+
+  // 若為特殊緝凶詞綴（寒潭霧鎖），隨機 2 格覆蓋黑霧
+  if (hasMist) {
+    const allCoords = [];
+    for (let r = 0; r < gridSize; r++) {
+      for (let c = 0; c < gridSize; c++) {
+        allCoords.push({ r, c });
+      }
+    }
+    allCoords.sort(() => Math.random() - 0.5);
+    const mistCoords = allCoords.slice(0, 2);
+    mistCoords.forEach(pos => {
+      matrix[pos.r][pos.c].isMist = true;
+    });
   }
 
   return matrix;
@@ -715,11 +818,16 @@ function renderGridBoard(matrix) {
   matrix.forEach((rowArr, r) => {
     rowArr.forEach((tile, c) => {
       const tileDiv = document.createElement("div");
-      tileDiv.className = "matrix-tile char-cell";
+      tileDiv.className = "matrix-tile char-cell char-btn";
       if (tile.selected) {
         tileDiv.classList.add("selected");
       }
-      tileDiv.textContent = tile.char;
+      if (tile.isMist) {
+        tileDiv.classList.add("mist-covered");
+        tileDiv.textContent = tile.selected ? tile.char : "?";
+      } else {
+        tileDiv.textContent = tile.char;
+      }
       tileDiv.dataset.r = String(r);
       tileDiv.dataset.c = String(c);
       tileDiv.setAttribute("role", "button");
@@ -768,10 +876,8 @@ function handleTileInteraction(r, c) {
   const tile = gridMatrix[r][c];
   if (!tile) return;
 
-  // 若已經選中 4 個字，鎖定直到結算完成
   if (currentPath.length >= 4) return;
 
-  // 若點擊最後選中的那個，取消最後一格
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (last.r === r && last.c === c) {
@@ -787,10 +893,8 @@ function handleTileInteraction(r, c) {
     }
   }
 
-  // 若已被選中但不是最後一個，忽略
   if (tile.selected) return;
 
-  // 檢查四向正相鄰性（曼哈頓距離為 1）
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (!isAdjacent(last.r, last.c, r, c)) {
@@ -804,7 +908,7 @@ function handleTileInteraction(r, c) {
       if (targetEl) {
         targetEl.classList.remove("qi-blocked");
         targetEl.style.animation = "none";
-        void targetEl.offsetWidth; // 觸發 Reflow
+        void targetEl.offsetWidth;
         targetEl.style.animation = "";
         targetEl.classList.add("qi-blocked");
       }
@@ -813,7 +917,13 @@ function handleTileInteraction(r, c) {
     }
   }
 
-  // 納入路徑
+  // 寒潭霧鎖詞綴懲罰：選中黑霧格扣減 5% 內力
+  if (tile.isMist) {
+    playerMana = Math.max(0, playerMana - 5);
+    updateStatusUI();
+    updateActionLog("黑霧籠罩！真氣受迷霧牽引，內力折損 5%！", "log-elem-water");
+  }
+
   tile.selected = true;
   currentPath.push({ r, c, char: tile.char });
   renderGridBoard(gridMatrix);
@@ -839,11 +949,20 @@ function verifySelection() {
   const isAttrIdiom = (word === currentStageAttrIdiom);
   const isGenIdiom = currentGenIdioms.includes(word);
   const matchedElement = GENERAL_IDIOMS_MAP.get(word);
-  const currentStage = DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0];
+  const currentStage = currentActiveStage;
+
+  // 巡檢令任務監聽：水行成語檢驗
+  let currentWordElement = null;
+  if (isAttrIdiom) currentWordElement = currentStage.element;
+  else if (matchedElement) currentWordElement = matchedElement;
+
+  if (currentWordElement === "water") {
+    updatePatrolProgress("task_elem_water", 1);
+  }
 
   let damage = 0;
 
-  // 分支 1：關卡屬性成語（破陣殺招）
+  // 分支 1：關卡屬性成語
   if (isAttrIdiom) {
     attrIdiomSolved = true;
     playerCombo++;
@@ -860,7 +979,7 @@ function verifySelection() {
     updateActionLog(`【破陣絕學】悟出本命屬性「${word}」！引動天候氣勁爆發，造成 ${damage} 點重創！`);
     showResonanceTag(`[${ELEMENT_META[currentStage.element]?.label || "本命"}氣共鳴 +50%]`);
   }
-  // 分支 2：副目標通用成語（回氣凝神）
+  // 分支 2：副目標通用成語
   else if (isGenIdiom) {
     genIdiomsSolvedCount++;
     playerCombo++;
@@ -877,7 +996,7 @@ function verifySelection() {
     enemyHp = Math.max(0, enemyHp - damage);
     updateActionLog(`【借力聚氣】參透真言「${word}」！氣血貫通回復 25% 內力，並造成 ${damage} 點傷害！`);
   }
-  // 分支 3：其他成語（招式震盪）
+  // 分支 3：其他成語
   else if (matchedElement) {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
@@ -892,7 +1011,7 @@ function verifySelection() {
     enemyHp = Math.max(0, enemyHp - damage);
     updateActionLog(`【真氣震盪】施展「${word}」，內力激盪對敵方造成 ${damage} 點傷害！`);
   }
-  // 分支 4：非成語（走火入魔 / 氣機反噬，唯一外層兜底）
+  // 分支 4：非成語
   else {
     playerCombo = 0;
     applyDamageToPlayer(10);
@@ -902,7 +1021,6 @@ function verifySelection() {
 
   updateStatusUI();
 
-  // 玩家氣血耗盡判定
   if (playerHp <= 0) {
     isStageEnded = true;
     stopTimer();
@@ -911,7 +1029,6 @@ function verifySelection() {
     return;
   }
 
-  // 鎖血防呆判定：若敵人致死但本關屬性陣未解，鎖血為 1
   if (enemyHp <= 0 && !attrIdiomSolved) {
     enemyHp = 1;
     updateStatusUI();
@@ -921,15 +1038,13 @@ function verifySelection() {
     return;
   }
 
-  // 判定敵人倒地或過關
   if (enemyHp <= 0) {
     clearSelection();
     checkStageClear();
     return;
   }
 
-  // 統一收尾：非結束狀態下，4 分支執行完畢一律重繪盤面、清空選取，防呆防卡死
-  const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element, false);
+  const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element, false, !!currentStage.hasMist);
   gridMatrix = newMatrix;
   clearSelection();
   updateStatusUI();
@@ -943,6 +1058,7 @@ function useMindEye() {
   }
   playerMana -= 20;
   updateStatusUI();
+  updatePatrolProgress("task_tactical_skill", 1);
 
   const targetWord = currentStageAttrIdiom || "";
   const neededChars = targetWord.split("").slice(0, 2);
@@ -994,39 +1110,50 @@ function useUltimate() {
   isUltimateReady = true;
   updateStatusUI();
   flashOverlay("blue");
+  updatePatrolProgress("task_tactical_skill", 1);
   updateActionLog("💥 絕學蓄勢完成！下一次招式威能提升為 180%（1.8 倍傷害）。", "log-elem-fire");
 }
 
 function showModal(title, desc, options) {
-  if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
-  elModalTitle.textContent = title;
-  elModalTitle.style.color = "#e2b358";
-  elModalTitle.style.marginBottom = "10px";
+  if (!elModalOverlay) return;
 
-  elModalDesc.textContent = desc;
-  elModalDesc.style.marginBottom = "16px";
-  elModalDesc.style.color = "#e6e8ef";
-
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
+  if (elModalTitle) elModalTitle.textContent = title;
+  if (elModalDesc) {
+    elModalDesc.textContent = desc;
+    elModalDesc.classList.remove("hidden");
   }
-  elModalOptions.style.display = "flex";
-  elModalOptions.style.flexDirection = "column";
-  elModalOptions.style.gap = "8px";
+  if (elModalAffixTag) elModalAffixTag.classList.add("hidden");
+  if (elModalTaskList) {
+    while (elModalTaskList.firstChild) elModalTaskList.removeChild(elModalTaskList.firstChild);
+    elModalTaskList.classList.add("hidden");
+  }
+  if (elModalFinalReward) {
+    while (elModalFinalReward.firstChild) elModalFinalReward.removeChild(elModalFinalReward.firstChild);
+    elModalFinalReward.classList.add("hidden");
+  }
 
-  options.forEach(opt => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-wood";
-    btn.style.padding = "10px 14px";
-    btn.style.width = "100%";
-    btn.textContent = opt.label;
-    btn.addEventListener("click", () => {
-      closeModal();
-      if (typeof opt.onClick === "function") opt.onClick();
+  if (elModalOptions) {
+    while (elModalOptions.firstChild) {
+      elModalOptions.removeChild(elModalOptions.firstChild);
+    }
+    elModalOptions.style.display = "flex";
+    elModalOptions.style.flexDirection = "column";
+    elModalOptions.style.gap = "8px";
+
+    options.forEach(opt => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-wood";
+      btn.style.padding = "10px 14px";
+      btn.style.width = "100%";
+      btn.textContent = opt.label;
+      btn.addEventListener("click", () => {
+        closeModal();
+        if (typeof opt.onClick === "function") opt.onClick();
+      });
+      elModalOptions.appendChild(btn);
     });
-    elModalOptions.appendChild(btn);
-  });
+  }
 
   elModalOverlay.classList.remove("hidden");
 }
@@ -1036,6 +1163,22 @@ function closeModal() {
 }
 
 function showDefeatModal(reason) {
+  if (isBountyMode) {
+    showModal(
+      "⚔️ 通緝緝拿中斷",
+      `草上飛・段七輕功如魅，趁著破綻隱入迷霧遁去。（${reason}）`,
+      [
+        {
+          label: "退回主線原陣調整態勢",
+          onClick: () => {
+            restoreSavedStage();
+          }
+        }
+      ]
+    );
+    return;
+  }
+
   showModal(
     "⚔️ 闖陣失利",
     `${reason}（最高連擊：${maxCombo}）`,
@@ -1064,15 +1207,29 @@ function checkStageClear() {
   isStageEnded = true;
   stopTimer();
 
-  const stage = DUNGEON_STAGES[currentStageIndex];
-  const scene = getSceneData(stage.sceneKey);
+  const stage = currentActiveStage;
 
-  if (patrolCount < 3) {
-    patrolCount += 1;
-    savePatrolProgress(patrolCount);
-    updatePatrolBanner();
+  if (isBountyMode) {
+    updatePatrolProgress("task_special_fugitive", 1);
+    const scene = getSceneData("patrol_bounty_victory");
+    showTrailMessage("生擒草上飛・段七！六扇門甲級印信入囊！");
+
+    showModal(
+      scene.title,
+      scene.text,
+      [
+        {
+          label: "押解歸案，重回主線關卡",
+          onClick: () => {
+            restoreSavedStage();
+          }
+        }
+      ]
+    );
+    return;
   }
 
+  const scene = getSceneData(stage.sceneKey);
   showTrailMessage(`擊破【${stage.enemy}】！江湖行跡再進一程`);
 
   if (currentStageIndex >= DUNGEON_STAGES.length - 1) {
@@ -1141,52 +1298,230 @@ function checkStageClear() {
   }
 }
 
-function openPatrolModal() {
-  const patrolScene = getSceneData("daily_patrol");
-  const statusDesc = patrolCount >= 3
-    ? "今日 3 次江湖巡檢皆已圓滿達成！可繼續挑戰副本推進主線。"
-    : `目前進度：${patrolCount} / 3 關。每通關 1 個戰場關卡即計入今日巡檢紀錄。`;
-  showModal(
-    `📜 ${patrolScene.title}`,
-    `${patrolScene.text}\n\n${statusDesc}`,
-    [
-      {
-        label: "領命，返回奇門方陣",
-        onClick: () => {}
-      }
-    ]
-  );
+function launchSpecialBounty() {
+  if (isBountyMode) return;
+  patrolState.savedStage = {
+    index: currentStageIndex,
+    playerHp: playerHp,
+    playerMana: playerMana
+  };
+  savePatrolState();
+  closeModal();
+  loadStageConfig(BOUNTY_STAGE_CONFIG);
 }
 
-function startStage(index) {
-  currentStageIndex = Math.max(0, Math.min(DUNGEON_STAGES.length - 1, index));
-  const stage = DUNGEON_STAGES[currentStageIndex];
-  const scene = getSceneData(stage.sceneKey);
+function restoreSavedStage() {
+  isBountyMode = false;
+  if (patrolState.savedStage) {
+    currentStageIndex = patrolState.savedStage.index;
+    playerHp = Math.min(playerMaxHp, patrolState.savedStage.playerHp);
+    playerMana = Math.min(playerMaxMana, patrolState.savedStage.playerMana);
+    patrolState.savedStage = null;
+    savePatrolState();
+  }
+  startStage(currentStageIndex);
+}
 
+function renderPatrolModal() {
+  if (!elModalOverlay) return;
+
+  const pSys = (storyData && storyData.patrol_system) || {
+    affix: { id: "mist_veil", name: "寒潭霧鎖", desc: "水屬性成語傷害提升50%，但文字盤中隨機2格覆蓋黑霧，選中黑霧格扣減 5% 內力。" },
+    tasks: [
+      { id: "task_elem_water", title: "暗哨水行盤查", desc: "破陣中施展 2 次水行成語", target: 2, reward: { heal_hp: 30, heal_mp: 30 } },
+      { id: "task_tactical_skill", title: "氣勁實戰演練", desc: "累計發動心眼或宗師絕學 2 次", target: 2, reward: { heal_hp: 30, heal_mp: 30 } },
+      { id: "task_special_fugitive", title: "六扇門通緝：草上飛", desc: "擊破特異巡檢副本【草上飛・段七】", target: 1, reward: { heal_hp: 40, heal_mp: 40 } }
+    ],
+    finalReward: {
+      title: "六扇門犒賞寶匣",
+      desc: "俠客獲得【定風珠】效果：次關敵方起手延遲 15 秒，全屬性內力完全恢復 100%。",
+      heal_hp: 100,
+      heal_mp: 100,
+      buff: "delay_enemy_15s"
+    }
+  };
+
+  if (elModalTitle) elModalTitle.textContent = "六扇門懸賞密卷";
+  if (elModalDesc) elModalDesc.classList.add("hidden");
+
+  if (elModalAffixTag) {
+    elModalAffixTag.classList.remove("hidden");
+    elModalAffixTag.textContent = `本日詞綴：【${pSys.affix?.name || "寒潭霧鎖"}】（${pSys.affix?.desc || "水行成語威力提升"}）`;
+  }
+
+  if (elModalTaskList) {
+    while (elModalTaskList.firstChild) elModalTaskList.removeChild(elModalTaskList.firstChild);
+    elModalTaskList.classList.remove("hidden");
+
+    pSys.tasks.forEach(tDef => {
+      const stateObj = patrolState.tasks[tDef.id] || { current: 0, target: tDef.target, claimed: false };
+      const card = document.createElement("div");
+      card.className = "parchment-task-card";
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "task-card-title-row";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "task-card-title";
+      titleSpan.textContent = tDef.title;
+
+      const progressSpan = document.createElement("span");
+      progressSpan.className = "task-card-progress";
+      progressSpan.textContent = `[${stateObj.current} / ${tDef.target}]`;
+
+      titleRow.appendChild(titleSpan);
+      titleRow.appendChild(progressSpan);
+
+      const descP = document.createElement("p");
+      descP.className = "task-card-desc";
+      descP.textContent = tDef.desc;
+
+      const actionRow = document.createElement("div");
+      actionRow.className = "task-card-actions";
+
+      if (tDef.id === "task_special_fugitive" && stateObj.current < tDef.target) {
+        const huntBtn = document.createElement("button");
+        huntBtn.type = "button";
+        huntBtn.className = "btn-wood";
+        huntBtn.textContent = "即刻緝拿";
+        huntBtn.addEventListener("click", () => {
+          launchSpecialBounty();
+        });
+        actionRow.appendChild(huntBtn);
+      }
+
+      if (stateObj.claimed) {
+        const stamp = document.createElement("span");
+        stamp.className = "stamp-claimed";
+        stamp.textContent = "【已查驗】";
+        actionRow.appendChild(stamp);
+      } else if (stateObj.current >= tDef.target) {
+        const claimBtn = document.createElement("button");
+        claimBtn.type = "button";
+        claimBtn.className = "btn-seal-claim";
+        claimBtn.textContent = "領賞蓋印";
+        claimBtn.addEventListener("click", () => {
+          if (stateObj.current >= tDef.target && !stateObj.claimed) {
+            stateObj.claimed = true;
+            playerHp = Math.min(playerMaxHp, playerHp + (tDef.reward.heal_hp || 30));
+            playerMana = Math.min(playerMaxMana, playerMana + (tDef.reward.heal_mp || 30));
+            savePatrolState();
+            updateStatusUI();
+            updatePatrolBanner();
+            renderPatrolModal();
+            updateActionLog(`六扇門檢覈領賞：氣血恢復 ${tDef.reward.heal_hp || 30} 點，內力恢復 ${tDef.reward.heal_mp || 30}%！`);
+          }
+        });
+        actionRow.appendChild(claimBtn);
+      }
+
+      card.appendChild(titleRow);
+      card.appendChild(descP);
+      card.appendChild(actionRow);
+      elModalTaskList.appendChild(card);
+    });
+  }
+
+  if (elModalFinalReward) {
+    while (elModalFinalReward.firstChild) elModalFinalReward.removeChild(elModalFinalReward.firstChild);
+    elModalFinalReward.classList.remove("hidden");
+
+    const fBox = document.createElement("div");
+    fBox.className = "parchment-reward-inner";
+
+    const fTitle = document.createElement("h4");
+    fTitle.textContent = "🎁 六扇門犒賞寶匣";
+
+    const fDesc = document.createElement("p");
+    fDesc.textContent = "俠客獲得【定風珠】效果：次關敵方起手延遲 15 秒，全屬性內力完全恢復 100%。";
+
+    fBox.appendChild(fTitle);
+    fBox.appendChild(fDesc);
+
+    const allTasksDone = Object.values(patrolState.tasks).every(t => t.current >= t.target);
+    if (patrolState.finalClaimed) {
+      const fClaimed = document.createElement("span");
+      fClaimed.className = "stamp-claimed";
+      fClaimed.textContent = "【寶匣已啟】";
+      fBox.appendChild(fClaimed);
+    } else if (allTasksDone) {
+      const fClaimBtn = document.createElement("button");
+      fClaimBtn.type = "button";
+      fClaimBtn.className = "btn-seal-claim";
+      fClaimBtn.textContent = "開啟寶匣";
+      fClaimBtn.addEventListener("click", () => {
+        if (!patrolState.finalClaimed && allTasksDone) {
+          patrolState.finalClaimed = true;
+          playerHp = playerMaxHp;
+          playerMana = playerMaxMana;
+          enemyDelayBuff = true;
+          savePatrolState();
+          updateStatusUI();
+          updatePatrolBanner();
+          renderPatrolModal();
+          updateActionLog("六扇門犒賞寶匣開啟！氣血內力全滿，獲得【定風珠】次關時限延長 15 秒！");
+        }
+      });
+      fBox.appendChild(fClaimBtn);
+    }
+
+    elModalFinalReward.appendChild(fBox);
+  }
+
+  if (elModalOptions) {
+    while (elModalOptions.firstChild) elModalOptions.removeChild(elModalOptions.firstChild);
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-wood";
+    closeBtn.textContent = "合上密卷";
+    closeBtn.addEventListener("click", closeModal);
+    elModalOptions.appendChild(closeBtn);
+  }
+
+  elModalOverlay.classList.remove("hidden");
+}
+
+function loadStageConfig(config) {
+  currentActiveStage = config;
+  isBountyMode = !!config.isBounty;
   isStageEnded = false;
   isDragging = false;
   isUltimateReady = false;
   currentPath = [];
-  enemyMaxHp = stage.hp;
-  enemyHp = stage.hp;
+  enemyMaxHp = config.hp;
+  enemyHp = config.hp;
 
-  if (stage.gridSize === 4) timeLeft = 180;
-  else if (stage.gridSize === 5) timeLeft = 165;
-  else if (stage.gridSize === 6) timeLeft = 150;
-  else timeLeft = 120;
+  let baseTime = config.timeLimit || 180;
+  if (enemyDelayBuff) {
+    baseTime += 15;
+    enemyDelayBuff = false;
+    showTrailMessage("【定風珠】發動！敵陣凝滯，破陣時限增加 15 秒！");
+  }
+  timeLeft = baseTime;
 
   if (elStageTitle) {
-    elStageTitle.textContent = `第 ${stage.stage} / ${DUNGEON_STAGES.length} 關：${stage.name}`;
+    elStageTitle.textContent = isBountyMode
+      ? `【特異通緝】${config.name}`
+      : `第 ${config.stage} / ${DUNGEON_STAGES.length} 關：${config.name}`;
   }
-  updateElementVisuals(stage.element);
+
+  const scene = getSceneData(config.sceneKey);
+  updateElementVisuals(config.element);
   updateSceneImage(scene);
 
-  const matrix = generateMatrixGrid(stage.gridSize, stage.element, true);
+  const matrix = generateMatrixGrid(config.gridSize, config.element, true, !!config.hasMist);
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog(`凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！`);
+  updateActionLog(isBountyMode
+    ? "六扇門甲級通緝！寒潭霧鎖，黑霧掩目，速破字盤生擒段七！"
+    : "凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！");
   startTimer();
+}
+
+function startStage(index) {
+  currentStageIndex = Math.max(0, Math.min(DUNGEON_STAGES.length - 1, index));
+  loadStageConfig(DUNGEON_STAGES[currentStageIndex]);
 }
 
 function resetGame() {
@@ -1197,6 +1532,7 @@ function resetGame() {
   playerBonusDmg = 0;
   playerCombo = 0;
   maxCombo = 0;
+  isBountyMode = false;
   startStage(0);
 }
 
@@ -1211,18 +1547,21 @@ function bindEvents() {
     elBtnUltimate.addEventListener("click", useUltimate);
   }
   if (elPatrolBanner) {
-    elPatrolBanner.addEventListener("click", openPatrolModal);
+    elPatrolBanner.addEventListener("click", renderPatrolModal);
     elPatrolBanner.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        openPatrolModal();
+        renderPatrolModal();
       }
     });
+  }
+  if (elModalCloseBtn) {
+    elModalCloseBtn.addEventListener("click", closeModal);
   }
   if (elSlotsWrapper) {
     const slotBoxes = elSlotsWrapper.querySelectorAll(".slot-box");
     slotBoxes.forEach((box, idx) => {
-        box.addEventListener("click", () => {
+      box.addEventListener("click", () => {
         if (isStageEnded || currentPath.length >= 4) return;
         if (idx < currentPath.length) {
           const popped = currentPath.splice(idx);
@@ -1238,7 +1577,6 @@ function bindEvents() {
     });
   }
 
-  // 奇門方陣互動（同時支援逐格點擊與滑動拖曳）
   if (elMatrixGrid) {
     let lastHoverKey = "";
 
@@ -1280,7 +1618,7 @@ function bindEvents() {
 
 async function initGame() {
   initDomRefs();
-  patrolCount = loadPatrolProgress();
+  initPatrolState();
   updatePatrolBanner();
   bindEvents();
   await loadStoryData();
