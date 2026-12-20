@@ -21,9 +21,9 @@
           </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
-        <!-- 規格二：新增「巡檢令狀」入口 -->
-        <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0">
-          【江湖巡檢令：待發 (0/3)】
+        <!-- 六扇門巡檢令入口 -->
+        <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0" aria-label="開啟六扇門巡檢面板">
+          【六扇門巡檢令：待發 (0/3)】
         </div>
         <!-- 過關短句江湖行跡列 -->
         <div id="jianghu-trail-bar" class="jianghu-trail-bar hidden">
@@ -89,7 +89,7 @@
         </div>
       </div>
 
-      <!-- 下層：即時選字與戰術按鈕框 (依最新介面規格) -->
+      <!-- 下層：即時選字與戰術按鈕框 -->
       <div class="combat-prompt-bar">
         <div class="prompt-left">
           <span class="prompt-tag">當前招式：</span>
@@ -119,7 +119,8 @@
 
     <!-- 互動彈跳層 -->
     <div id="modal-overlay" class="modal-overlay hidden">
-      <div class="modal-content">
+      <div class="modal-content parchment-theme">
+        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉視窗">✖</button>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-options" class="modal-options"></div>
