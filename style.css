@@ -19,6 +19,10 @@
   --elem-water: #4c8fd9;
   --elem-fire: #d94c4c;
   --elem-earth: #a65cd9;
+  --parchment-bg: #e8d8b8;
+  --parchment-ink: #2b1d0c;
+  --parchment-border: #7c5a34;
+  --stamp-red: #c82c2c;
 }
 
 * {
@@ -445,7 +449,7 @@ body {
 
 .matrix-container { padding: 12px 18px 20px; background-color: #0e1017; }
 
-/* CSS 變數聯動動態網格規格 (SPEC-2025-DEV-004) */
+/* CSS 變數聯動動態網格規格 */
 .matrix-grid {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), 1fr);
@@ -505,6 +509,37 @@ body {
   opacity: 1;
 }
 
+.matrix-tile.adjacent-guide {
+  border-color: rgba(226, 179, 88, 0.7);
+  box-shadow: 0 0 6px rgba(226, 179, 88, 0.4);
+}
+
+.matrix-tile.dimmed-cell {
+  opacity: 0.65;
+}
+
+@keyframes qiBlockShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+.matrix-tile.qi-blocked {
+  animation: qiBlockShake 0.3s ease;
+  border-color: var(--accent-red) !important;
+  color: #ff8888 !important;
+}
+
+/* 黑霧格遮蔽效果 */
+.grid-tile.mist-covered,
+.matrix-tile.mist-covered {
+  background: radial-gradient(circle, #2a2c36 0%, #10121a 100%) !important;
+  color: #7b859e !important;
+  border-color: #3f4559 !important;
+  text-shadow: 0 0 5px rgba(255, 255, 255, 0.2);
+}
+
+/* 互動彈跳層 */
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; width: 100%; height: 100%;
@@ -513,6 +548,7 @@ body {
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  padding: 16px;
 }
 
 .modal-content {
@@ -522,6 +558,125 @@ body {
   padding: 24px;
   max-width: 520px;
   width: 90%;
+  position: relative;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* 關閉按鈕 */
+.modal-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  background: none;
+  border: none;
+  color: var(--parchment-ink);
+  font-size: 1.4rem;
+  font-weight: bold;
+  cursor: pointer;
+  z-index: 10;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.modal-close-btn:hover {
+  transform: scale(1.15);
+  color: var(--accent-red);
+}
+
+/* 彈窗內容文字高對比修正 */
+.modal-content.parchment-theme {
+  background-color: var(--parchment-bg);
+  border: 4px double var(--parchment-border);
+  color: var(--parchment-ink);
+  box-shadow: 0 0 25px rgba(0, 0, 0, 0.85);
+  position: relative;
+}
+
+.modal-content.parchment-theme .modal-title {
+  color: var(--parchment-ink);
+  border-bottom: 2px solid var(--parchment-border);
+  padding-bottom: 8px;
+}
+
+.modal-content.parchment-theme .modal-desc,
+.modal-content.parchment-theme .task-desc,
+.modal-content.parchment-theme .reward-box-desc {
+  color: var(--parchment-ink);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* 任務卡容器與印章定位修正 */
+.parchment-task-card {
+  position: relative; /* 核心修正：防止蓋住 ✖ 鈕 */
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px dashed var(--parchment-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.task-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.task-title {
+  font-weight: bold;
+  color: #4a2d0b;
+}
+
+.task-progress-tag {
+  font-family: monospace;
+  font-weight: bold;
+  color: #1a4d2e;
+}
+
+.task-desc {
+  margin: 4px 0 8px 0;
+}
+
+.task-footer-action {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 硃砂領取印章 */
+.stamp-claimed {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  border: 2px solid var(--stamp-red);
+  color: var(--stamp-red);
+  padding: 2px 8px;
+  font-weight: bold;
+  font-size: 0.9rem;
+  border-radius: 4px;
+  transform: rotate(-12deg);
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* 最終獎勵區塊 */
+.final-reward-box {
+  background: rgba(212, 175, 55, 0.15);
+  border: 1px solid #b8860b;
+  border-radius: 6px;
+  padding: 10px;
+  margin-top: 14px;
+}
+
+.reward-box-title {
+  color: #5c3a00;
+  font-weight: bold;
+}
+
+.reward-box-desc {
+  margin-top: 4px;
 }
 
 .hidden { display: none !important; }

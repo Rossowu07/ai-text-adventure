@@ -97,6 +97,69 @@
           "next_scene": "start"
         }
       ]
+    },
+    "bounty_duan7": {
+      "title": "特別通緝｜採花蜂・段七",
+      "text": "此人乃黑道採花巨盜，身懷迷蹤步法與軟骨散。江面大霧瀰漫，段七踩著扁舟冷笑：「區區朝廷鷹犬，也敢阻大爺快活？」方陣已被寒江濃霧籠罩，速戰速決！",
+      "image": "assets/scenes/bounty_duan7.jpg",
+      "choices": [
+        {
+          "text": "施展擒拿手，將其當場緝捕",
+          "next_scene": "bounty_capture"
+        }
+      ]
+    },
+    "bounty_capture": {
+      "title": "通緝歸案｜六扇門正氣浩然",
+      "text": "連環殺招震碎其氣脈，段七癱軟跪地，被精鋼鎖鏈當場扣押。六扇門巡捕鳴鑼收隊，江南水道重獲安寧，懸賞賞額已解鎖歸入行囊。",
+      "image": "assets/scenes/bounty_capture.jpg",
+      "choices": [
+        {
+          "text": "交付差事，返回江湖正道",
+          "next_scene": "start"
+        }
+      ]
+    }
+  },
+  "patrol_system": {
+    "title": "六扇門甲級巡查令狀",
+    "date": "今日懸賞",
+    "affix": {
+      "id": "cold_mist",
+      "name": "寒江霧鎖",
+      "desc": "江面水汽瀰漫，水系招式威能額外提升 50%；然濃霧遮蔽，方陣中隨機 4 格化為黑霧迷局。",
+      "water_buff": 0.5,
+      "mist_count": 4
+    },
+    "tasks": [
+      {
+        "id": "patrol_water",
+        "title": "【五行暗哨】水行貫脈",
+        "desc": "於任意戰鬥中施展 2 次水屬性成語招式。",
+        "type": "elem_water",
+        "target": 2,
+        "reward_desc": "內力恢復 30%，六扇門行囊補給"
+      },
+      {
+        "id": "patrol_tactical",
+        "title": "【氣機明察】心眼神意",
+        "desc": "於戰鬥中運用「心眼」或「絕學」戰術共 2 次。",
+        "type": "use_tactics",
+        "target": 2,
+        "reward_desc": "氣血恢復 40%，閱歷大增"
+      },
+      {
+        "id": "patrol_bounty",
+        "title": "【天字緝凶】擒拿段七",
+        "desc": "擊破特別通緝犯「採花蜂・段七」（敵方血量 90 HP，限時 60 秒極速格殺）。",
+        "type": "bounty_kill",
+        "target": 1,
+        "reward_desc": "破案印信一枚，解鎖終極犒賞"
+      }
+    ],
+    "final_reward": {
+      "title": "【六扇門甲級密匣】",
+      "desc": "集齊 3 枚緝凶印信解鎖：全氣血與內力完全回復，並獲得「六扇門金牌捕快」加護（下場戰鬥傷害永久 +20%）。"
     }
   }
 }
