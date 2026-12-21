@@ -85,7 +85,7 @@ const FALLBACK_STORY = {
   scenes: {
     start: {
       title: "01｜血影荒廟・破瓦穿雨",
-      text: "暴雨傾盆，你暫避於山道旁的破敗土地廟。火堆將熄之際，廟外傳來急促的馬蹄聲與刀劍出鞘的脆響。",
+      text: "暴雨傾盆，你暫避於山道旁的破敗土地廟。頹圮的神壇、斷裂的佛像與殘破青瓦被暴雨洗刷，角落微弱篝火映出雨絲殘影，廟外傳來急促的馬蹄聲與刀劍出鞘的脆響。",
       image: "assets/scenes/start.jpg",
       choices: [
         { text: "運起輕功破窗而出，搶佔屋簷先機", next_scene: "roof_ambush" },
@@ -93,7 +93,7 @@ const FALLBACK_STORY = {
       ]
     },
     roof_ambush: {
-      title: "02｜雨夜飛簷激戰",
+      title: "02｜瓦脊截殺・刀光夜月",
       text: "濕滑暗黑的屋脊瓦頂上，清冷殘月被黑雲籠罩，遠處雨幕中有刀光與雙鉤的冷藍寒芒。兩名血影堂殺手已撲面而來！前方竹林便是突圍之路。",
       image: "assets/scenes/roof_ambush.jpg",
       choices: [
@@ -117,7 +117,7 @@ const FALLBACK_STORY = {
       ]
     },
     luoyang_tavern: {
-      title: "05｜洛陽酒樓・江湖奇遇",
+      title: "05｜洛陽暗市・酒樓亂影",
       text: "斑駁古舊的酒樓闌珊燈火、翻倒的八仙桌、酒罈破碎酒液四濺，窗外霧氣迷濛。幾名地痞惡霸正圍毆一名落魄的說書人。",
       image: "assets/scenes/luoyang_tavern.jpg",
       choices: [
@@ -145,6 +145,14 @@ const FALLBACK_STORY = {
       text: "雨過天青，晨霧漸散。你成功帶著《玄天劍譜》殘頁甩開追兵，踏上通往洛陽城的官道，名揚江湖。",
       image: "assets/scenes/jianghu_dawn.jpg",
       choices: []
+    },
+    daily_patrol: {
+      title: "江湖巡檢令：執行中",
+      text: "六扇門頒布今日緝凶懸賞，方陣周遭似有殘墨迷局。速清陣中字盤，以證江湖威名。",
+      image: "assets/scenes/start.jpg",
+      choices: [
+        { text: "領命，即刻展開巡檢", next_scene: "start" }
+      ]
     },
     bounty_duan7: {
       title: "特別通緝｜採花蜂・段七",
@@ -235,7 +243,7 @@ const DUNGEON_STAGES = [
 ];
 
 const DEFAULT_SLOT_CHARS = ["虛", "位", "以", "待"];
-const PATROL_STORAGE_KEY = "wuxia_patrol_v2_tasks";
+const PATROL_STORAGE_KEY = "jianghu_patrol_progress";
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
@@ -261,6 +269,7 @@ let timeLeft = 180;
 let timerInterval = null;
 let isStageEnded = false;
 let isDragging = false;
+let lastHoverKey = "";
 let trailTimeoutId = null;
 let resonanceTimeoutId = null;
 
@@ -342,22 +351,13 @@ function initDomRefs() {
   elActionLog = document.getElementById("action-log");
   elMatrixGrid = document.getElementById("matrix-grid");
   elModalOverlay = document.getElementById("modal-overlay");
+  elModalCloseBtn = document.getElementById("modal-close-btn");
   elModalTitle = document.getElementById("modal-title");
   elModalDesc = document.getElementById("modal-desc");
   elModalOptions = document.getElementById("modal-options");
 
   if (elModalOverlay) {
     elModalContent = elModalOverlay.querySelector(".modal-content");
-    elModalCloseBtn = document.getElementById("modal-close-btn");
-    if (!elModalCloseBtn && elModalContent) {
-      elModalCloseBtn = document.createElement("button");
-      elModalCloseBtn.id = "modal-close-btn";
-      elModalCloseBtn.className = "modal-close-btn hidden";
-      elModalCloseBtn.type = "button";
-      elModalCloseBtn.setAttribute("aria-label", "關閉視窗");
-      elModalCloseBtn.textContent = "✖";
-      elModalContent.insertBefore(elModalCloseBtn, elModalContent.firstChild);
-    }
   }
 
   if (elPatrolBanner) {
@@ -425,12 +425,15 @@ function getCompletedPatrolCount() {
 function updatePatrolBanner() {
   if (!elPatrolBanner) return;
   const count = getCompletedPatrolCount();
-  if (count >= 3 && patrolProgress.finalClaimed) {
-    elPatrolBanner.textContent = "【六扇門巡檢令：已完犒 (3/3)】";
+  if (patrolProgress.finalClaimed) {
+    elPatrolBanner.textContent = "【六扇門巡檢令：已結案】";
+    elPatrolBanner.classList.remove("glow-active");
   } else if (count >= 3) {
-    elPatrolBanner.textContent = "【六扇門巡檢令：犒賞待領 (3/3)】";
+    elPatrolBanner.textContent = "【六扇門巡檢令：可領取 (3/3)】";
+    elPatrolBanner.classList.add("glow-active");
   } else {
     elPatrolBanner.textContent = `【六扇門巡檢令：待發 (${count}/3)】`;
+    elPatrolBanner.classList.remove("glow-active");
   }
 }
 
@@ -448,7 +451,7 @@ function notifyTaskProgress(type, amount = 1) {
         item.current = Math.min(task.target, item.current + amount);
         changed = true;
         if (item.current >= task.target) {
-          showTrailMessage(`六扇門巡檢完成：${task.title}！`);
+          showTrailMessage(`六扇門巡檢達成：${task.title}！`);
         }
       }
     }
@@ -513,13 +516,10 @@ function updateSceneImage(scene) {
 
 function updateActionLog(message, cssClass) {
   if (!elActionLog) return;
-  while (elActionLog.firstChild) {
-    elActionLog.removeChild(elActionLog.firstChild);
-  }
   const span = document.createElement("span");
   span.textContent = message;
   if (cssClass) span.className = cssClass;
-  elActionLog.appendChild(span);
+  elActionLog.replaceChildren(span);
 }
 
 function showTrailMessage(message) {
@@ -544,22 +544,29 @@ function showResonanceTag(text) {
 
 function flashOverlay(mode) {
   if (!elAlertOverlay) return;
+  if (isBountyStage) {
+    elAlertOverlay.classList.remove("hidden", "alert-red");
+    elAlertOverlay.classList.add("alert-blue");
+    return;
+  }
   elAlertOverlay.classList.remove("hidden", "alert-red", "alert-blue");
   elAlertOverlay.classList.add(mode === "blue" ? "alert-blue" : "alert-red");
   setTimeout(() => {
-    if (!shouldShowPersistentDanger()) {
-      elAlertOverlay.classList.add("hidden");
-      elAlertOverlay.classList.remove("alert-red", "alert-blue");
-    }
+    syncDangerOverlay();
   }, 700);
 }
 
 function shouldShowPersistentDanger() {
-  return !isStageEnded && (playerHp <= 25 || timeLeft <= 30);
+  return !isStageEnded && (playerHp < Math.floor(playerMaxHp * 0.3) || timeLeft <= 30);
 }
 
 function syncDangerOverlay() {
   if (!elAlertOverlay) return;
+  if (isBountyStage && !isStageEnded) {
+    elAlertOverlay.classList.remove("hidden", "alert-red");
+    elAlertOverlay.classList.add("alert-blue");
+    return;
+  }
   if (shouldShowPersistentDanger()) {
     elAlertOverlay.classList.remove("hidden", "alert-blue");
     elAlertOverlay.classList.add("alert-red");
@@ -856,10 +863,6 @@ function renderGridBoard(matrix) {
   gridMatrix = matrix;
   if (!elMatrixGrid) return;
 
-  while (elMatrixGrid.firstChild) {
-    elMatrixGrid.removeChild(elMatrixGrid.firstChild);
-  }
-
   const gridSize = matrix.length;
   elMatrixGrid.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
   if (elMatrixGrid.parentElement) {
@@ -868,6 +871,8 @@ function renderGridBoard(matrix) {
 
   const hasPath = (currentPath.length > 0);
   const lastSelected = hasPath ? currentPath[currentPath.length - 1] : null;
+
+  const fragment = document.createDocumentFragment();
 
   matrix.forEach((rowArr, r) => {
     rowArr.forEach((tile, c) => {
@@ -898,9 +903,11 @@ function renderGridBoard(matrix) {
         }
       }
 
-      elMatrixGrid.appendChild(tileDiv);
+      fragment.appendChild(tileDiv);
     });
   });
+
+  elMatrixGrid.replaceChildren(fragment);
 }
 
 function updateSlotsDisplay() {
@@ -930,8 +937,8 @@ function clearSelection() {
 
 function handleTileInteraction(r, c) {
   if (isStageEnded) return;
+  if (!gridMatrix[r] || !gridMatrix[r][c]) return;
   const tile = gridMatrix[r][c];
-  if (!tile) return;
 
   if (currentPath.length >= 4) return;
 
@@ -1003,80 +1010,86 @@ function verifySelection() {
     ? { element: "water", gridSize: 4 }
     : (DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0]);
 
-  let damage = 0;
+  let branch = "none";
   let idiomElement = null;
 
   if (isAttrIdiom) {
+    branch = "attr";
     idiomElement = currentStage.element;
+  } else if (isGenIdiom) {
+    branch = "gen";
+    idiomElement = GENERAL_IDIOMS_MAP.get(word) || null;
   } else if (matchedElement) {
+    branch = "extra";
     idiomElement = matchedElement;
+  } else {
+    branch = "none";
   }
 
-  if (idiomElement === "water") {
+  if (idiomElement === "water" && branch !== "none") {
     notifyTaskProgress("elem_water", 1);
   }
 
-  if (isAttrIdiom) {
+  let totalDmg = 0;
+
+  if (branch === "attr") {
     attrIdiomSolved = true;
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    let baseDmg = 45 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 15;
-    damage = Math.round(baseDmg * 1.5);
 
-    if (isBountyStage && idiomElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
-    }
+    const baseDmg = 30 + playerBonusDmg;
+    const comboMult = 1.0 + Math.min(playerCombo - 1, 5) * 0.1;
+    const ultMult = isUltimateReady ? 0.8 : 0.0;
+    const climateBuff = (isBountyStage && idiomElement === "water") ? 0.5 : 0.0;
 
+    totalDmg = Math.round(baseDmg * (comboMult + ultMult + climateBuff));
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
     }
 
-    enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【破陣絕學】悟出本命屬性「${word}」！引動天候氣勁爆發，造成 ${damage} 點重創！`);
+    enemyHp = Math.max(0, enemyHp - totalDmg);
+    const extraLog = (isBountyStage && idiomElement === "water") ? "【寒江霧鎖】水行加成激盪！" : "";
+    updateActionLog(`${extraLog}【破陣絕學】悟出本命「${word}」！造成 ${totalDmg} 點重創！`);
     showResonanceTag(`[${ELEMENT_META[currentStage.element]?.label || "本命"}氣共鳴 +50%]`);
-  } else if (isGenIdiom) {
+  } else if (branch === "gen") {
     genIdiomsSolvedCount++;
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    playerMana = Math.min(100, playerMana + 25);
-    let baseDmg = 25 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 8;
-    damage = Math.round(baseDmg);
+    playerMana = Math.min(playerMaxMana, playerMana + 25);
 
-    if (isBountyStage && idiomElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
-    }
+    const baseDmg = 30 + playerBonusDmg;
+    const comboMult = 1.0 + Math.min(playerCombo - 1, 5) * 0.1;
+    const ultMult = isUltimateReady ? 0.8 : 0.0;
+    const climateBuff = (isBountyStage && idiomElement === "water") ? 0.5 : 0.0;
 
+    totalDmg = Math.round(baseDmg * (comboMult + ultMult + climateBuff));
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
     }
 
-    enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【借力聚氣】參透真言「${word}」！氣血貫通回復 25% 內力，並造成 ${damage} 點傷害！`);
-  } else if (matchedElement) {
+    enemyHp = Math.max(0, enemyHp - totalDmg);
+    const extraLog = (isBountyStage && idiomElement === "water") ? "【寒江霧鎖】水行加成激盪！" : "";
+    updateActionLog(`${extraLog}【借力聚氣】參透真言「${word}」！回復 25% 內力，造成 ${totalDmg} 點傷害！`);
+  } else if (branch === "extra") {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    let baseDmg = 30 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 10;
-    damage = Math.round(baseDmg);
 
-    if (isBountyStage && matchedElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
-    }
+    const baseDmg = 30 + playerBonusDmg;
+    const comboMult = 1.0 + Math.min(playerCombo - 1, 5) * 0.1;
+    const ultMult = isUltimateReady ? 0.8 : 0.0;
+    const climateBuff = (isBountyStage && matchedElement === "water") ? 0.5 : 0.0;
 
+    totalDmg = Math.round(baseDmg * (comboMult + ultMult + climateBuff));
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
     }
 
-    enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【真氣震盪】施展「${word}」，內力激盪對敵方造成 ${damage} 點傷害！`);
+    enemyHp = Math.max(0, enemyHp - totalDmg);
+    const extraLog = (isBountyStage && matchedElement === "water") ? "【寒江霧鎖】水行加成激盪！" : "";
+    updateActionLog(`${extraLog}【真氣震盪】施展「${word}」，造成 ${totalDmg} 點傷害！`);
   } else {
     playerCombo = 0;
     applyDamageToPlayer(10);
@@ -1101,9 +1114,9 @@ function verifySelection() {
   if (enemyHp <= 0 && !attrIdiomSolved) {
     enemyHp = 1;
     updateStatusUI();
+    clearSelection();
     const elemName = ELEMENT_META[currentStage.element]?.label || "本命";
     updateActionLog(`敵方護體罡氣未破！須解開本關【${elemName}】屬性陣方能斬殺！`);
-    clearSelection();
     return;
   }
 
@@ -1195,34 +1208,27 @@ function showModal(title, desc, options) {
   }
 
   elModalTitle.textContent = title;
-  elModalTitle.style.color = "#e2b358";
-  elModalTitle.style.marginBottom = "10px";
+  elModalTitle.style.color = "";
+  elModalTitle.style.marginBottom = "";
 
   elModalDesc.textContent = desc;
-  elModalDesc.style.marginBottom = "16px";
+  elModalDesc.style.marginBottom = "";
   elModalDesc.style.color = "";
 
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
-  elModalOptions.style.display = "flex";
-  elModalOptions.style.flexDirection = "column";
-  elModalOptions.style.gap = "8px";
-
+  const frag = document.createDocumentFragment();
   options.forEach(opt => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn-wood";
-    btn.style.padding = "10px 14px";
-    btn.style.width = "100%";
     btn.textContent = opt.label;
     btn.addEventListener("click", () => {
       closeModal();
       if (typeof opt.onClick === "function") opt.onClick();
     });
-    elModalOptions.appendChild(btn);
+    frag.appendChild(btn);
   });
 
+  elModalOptions.replaceChildren(frag);
   elModalOverlay.classList.remove("hidden");
 }
 
@@ -1275,10 +1281,12 @@ function showDefeatModal(reason) {
 function restoreFromBounty() {
   isBountyStage = false;
   if (bountyBackup) {
-    currentStageIndex = bountyBackup.currentStageIndex;
+    currentStageIndex = bountyBackup.stageIndex;
     playerHp = Math.max(1, bountyBackup.playerHp);
     playerMana = bountyBackup.playerMana;
-    playerBonusDmg = bountyBackup.playerBonusDmg;
+    enemyHp = bountyBackup.enemyHp;
+    enemyMaxHp = bountyBackup.enemyMaxHp;
+    timeLeft = bountyBackup.timeLeft;
     playerCombo = 0;
     startStage(currentStageIndex);
     bountyBackup = null;
@@ -1389,17 +1397,18 @@ function startBountyFight() {
   if (isBountyStage) return;
 
   bountyBackup = {
-    currentStageIndex: currentStageIndex,
+    stageIndex: currentStageIndex,
+    enemyHp: enemyHp,
+    enemyMaxHp: enemyMaxHp,
     playerHp: playerHp,
     playerMana: playerMana,
-    playerBonusDmg: playerBonusDmg,
-    playerCombo: playerCombo,
     timeLeft: timeLeft
   };
 
   isBountyStage = true;
   isStageEnded = false;
   isDragging = false;
+  lastHoverKey = "";
   isUltimateReady = false;
   currentPath = [];
 
@@ -1420,6 +1429,7 @@ function startBountyFight() {
   updateSlotsDisplay();
   updateStatusUI();
   updateActionLog("【特別通緝】水汽迷離，四格已被黑霧籠罩！速速緝拿採花蜂段七！", "log-elem-water");
+  syncDangerOverlay();
   startTimer();
 }
 
@@ -1445,10 +1455,7 @@ function renderPatrolModal() {
   elModalDesc.style.color = "";
   elModalDesc.style.marginBottom = "";
 
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
-  elModalOptions.style.display = "block";
+  const frag = document.createDocumentFragment();
 
   pSys.tasks.forEach(task => {
     const card = document.createElement("div");
@@ -1493,10 +1500,10 @@ function renderPatrolModal() {
       claimBtn.addEventListener("click", () => {
         currentProgress.claimed = true;
         if (task.id === "patrol_water") {
-          playerMana = Math.min(playerMaxMana, playerMana + 30);
+          playerMana = Math.min(playerMaxMana, playerMana + Math.floor(playerMaxMana * 0.3));
           showTrailMessage("巡檢賞額：內力回復 30%！");
         } else if (task.id === "patrol_tactical") {
-          playerHp = Math.min(playerMaxHp, playerHp + Math.round(playerMaxHp * 0.4));
+          playerHp = Math.min(playerMaxHp, playerHp + Math.floor(playerMaxHp * 0.4));
           showTrailMessage("巡檢賞額：氣血回復 40%！");
         } else if (task.id === "patrol_bounty") {
           showTrailMessage("巡檢賞額：獲得破案印信一枚！");
@@ -1529,7 +1536,7 @@ function renderPatrolModal() {
     card.appendChild(header);
     card.appendChild(desc);
     card.appendChild(footer);
-    elModalOptions.appendChild(card);
+    frag.appendChild(card);
   });
 
   const finalBox = document.createElement("div");
@@ -1553,7 +1560,6 @@ function renderPatrolModal() {
     const finalStamp = document.createElement("div");
     finalStamp.className = "stamp-claimed";
     finalStamp.textContent = "密匣已開";
-    finalBox.style.position = "relative";
     finalBox.appendChild(finalStamp);
   } else if (allTasksClaimed && completedCount >= 3) {
     const openBoxBtn = document.createElement("button");
@@ -1570,13 +1576,14 @@ function renderPatrolModal() {
       savePatrolProgress();
       updateStatusUI();
       updatePatrolBanner();
-      showTrailMessage("已領取【六扇門甲級密匣】！全狀態回滿，傷害永久 +20%！");
+      showTrailMessage("已領取【六扇門甲級密匣】！全狀態回滿，傷害永久 +20！");
       renderPatrolModal();
     });
     finalBox.appendChild(openBoxBtn);
   }
 
-  elModalOptions.appendChild(finalBox);
+  frag.appendChild(finalBox);
+  elModalOptions.replaceChildren(frag);
   elModalOverlay.classList.remove("hidden");
 }
 
@@ -1588,6 +1595,7 @@ function startStage(index) {
 
   isStageEnded = false;
   isDragging = false;
+  lastHoverKey = "";
   isUltimateReady = false;
   currentPath = [];
   enemyMaxHp = stage.hp;
@@ -1664,8 +1672,6 @@ function bindEvents() {
   }
 
   if (elMatrixGrid) {
-    let lastHoverKey = "";
-
     elMatrixGrid.addEventListener("pointerdown", (e) => {
       if (isStageEnded || currentPath.length >= 4) return;
       const target = e.target.closest(".matrix-tile");
