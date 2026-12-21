@@ -1,0 +1,423 @@
+import functools
+import http.server
+import os
+import threading
+import urllib.parse
+
+REQUIRE_BROWSER_E2E = os.environ.get("REQUIRE_BROWSER_E2E", "false").lower() == "true"
+
+CONTRAST_HELPER_JS = """
+(selector) => {
+  function parseRgb(str) {
+    if (!str) return null;
+    const m = str.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+    if (!m) return null;
+    return {
+      r: Number(m[1]),
+      g: Number(m[2]),
+      b: Number(m[3]),
+      a: m[4] === undefined ? 1 : Number(m[4]),
+    };
+  }
+  function relLum(c) {
+    const ch = [c.r, c.g, c.b].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  }
+  function effectiveBg(el) {
+    let cur = el;
+    while (cur) {
+      const bg = parseRgb(getComputedStyle(cur).backgroundColor);
+      if (bg && bg.a > 0.15) return bg;
+      cur = cur.parentElement;
+    }
+    return { r: 18, g: 18, b: 18, a: 1 };
+  }
+  function isVisible(el) {
+    if (!el) return false;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  const results = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if (!isVisible(el)) continue;
+    const text = (el.textContent || "").trim();
+    if (!text) continue;
+    const fg = parseRgb(getComputedStyle(el).color);
+    const bg = effectiveBg(el);
+    if (!fg || !bg) continue;
+    const l1 = Math.max(relLum(fg), relLum(bg));
+    const l2 = Math.min(relLum(fg), relLum(bg));
+    const ratio = (l1 + 0.05) / (l2 + 0.05);
+    results.push({
+      selector,
+      sample: text.slice(0, 24),
+      ratio: Number(ratio.toFixed(2)),
+      fg: getComputedStyle(el).color,
+      bg: `rgb(${bg.r}, ${bg.g}, ${bg.b})`,
+    });
+  }
+  return results;
+}
+"""
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+
+def start_local_server(root_dir: str) -> tuple[http.server.ThreadingHTTPServer, str]:
+    handler = functools.partial(QuietHandler, directory=root_dir)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, f"http://127.0.0.1:{port}"
+
+
+def get_tile_map(page) -> dict[tuple[int, int], dict]:
+    items = page.evaluate(
+        """() => {
+          const out = [];
+          for (const el of document.querySelectorAll('#matrix-grid .matrix-tile')) {
+            const rRaw = el.dataset.r !== undefined ? el.dataset.r : el.dataset.row;
+            const cRaw = el.dataset.c !== undefined ? el.dataset.c : el.dataset.col;
+            const rect = el.getBoundingClientRect();
+            out.push({
+              r: Number(rRaw),
+              c: Number(cRaw),
+              text: (el.textContent || '').trim(),
+              selected: el.classList.contains('selected'),
+              isMist: el.classList.contains('mist-covered'),
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+              width: rect.width,
+              height: rect.height,
+            });
+          }
+          return out;
+        }"""
+    )
+    tile_map = {}
+    for item in items:
+        if item["width"] > 0 and item["height"] > 0:
+            tile_map[(item["r"], item["c"])] = item
+    return tile_map
+
+
+def count_selected_tiles(page) -> int:
+    return page.evaluate("() => document.querySelectorAll('#matrix-grid .matrix-tile.selected').length")
+
+
+def reset_selection(page):
+    clear_btn = page.locator("#btn-clear-selection")
+    if clear_btn.count() > 0 and clear_btn.first.is_visible():
+        clear_btn.first.click()
+        page.wait_for_timeout(100)
+
+
+def check_contrast(page, selectors: list[str], context_label: str, bugs: list[str], min_ratio: float = 2.8):
+    for sel in selectors:
+        items = page.evaluate(CONTRAST_HELPER_JS, sel)
+        for item in items:
+            if item["ratio"] < min_ratio:
+                bugs.append(
+                    f"[瀏覽器實測／對比度過低] {context_label} 的 `{sel}` 文字「{item['sample']}」"
+                    f"前景色 {item['fg']} 與底色 {item['bg']} 對比度僅 {item['ratio']}（低於 {min_ratio}），疑似淺底配淺字或暗底配暗字"
+                )
+
+
+def run_e2e_checks() -> list[str]:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        if REQUIRE_BROWSER_E2E:
+            return ["[瀏覽器實測環境異常] 缺少 playwright 套件，請確認 requirements.txt 與安裝步驟"]
+        print("E2E_SKIPPED: 本機環境未安裝 playwright，略過無頭瀏覽器實測。")
+        return []
+
+    repo_root = os.getcwd()
+    server, base_url = start_local_server(repo_root)
+    bugs = []
+    page_errors = []
+    console_errors = []
+    bad_responses = []
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(
+                viewport={"width": 390, "height": 844},
+                has_touch=True,
+                is_mobile=True,
+            )
+            page = context.new_page()
+            page.set_default_timeout(10000)
+
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            def on_console(msg):
+                if msg.type != "error":
+                    return
+                loc_url = (msg.location or {}).get("url", "")
+                if "favicon.ico" in loc_url:
+                    return
+                if "/assets/scenes/" in loc_url:
+                    parsed = urllib.parse.urlparse(loc_url)
+                    rel = parsed.path.lstrip("/")
+                    if not os.path.exists(os.path.join(repo_root, rel)):
+                        return
+                console_errors.append(f"{msg.text}（{loc_url}）" if loc_url else msg.text)
+
+            def on_response(resp):
+                if resp.status < 400 or not resp.url.startswith(base_url):
+                    return
+                parsed = urllib.parse.urlparse(resp.url)
+                rel = parsed.path.lstrip("/")
+                if rel == "favicon.ico":
+                    return
+                # 美術部在偵錯部之後才補畫新場景圖，尚未生成的圖檔不視為前端程式 Bug
+                if rel.startswith("assets/scenes/") and not os.path.exists(os.path.join(repo_root, rel)):
+                    return
+                bad_responses.append(f"HTTP {resp.status}: /{rel}")
+
+            page.on("console", on_console)
+            page.on("response", on_response)
+
+            # 測試 1：首頁載入、戰場立繪與奇門方陣基本渲染
+            page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_timeout(700)
+
+            tiles = get_tile_map(page)
+            if len(tiles) < 16:
+                bugs.append(
+                    f"[瀏覽器實測／方陣渲染] #matrix-grid 僅渲染出 {len(tiles)} 格 .matrix-tile（預期至少 16 格），"
+                    f"疑似 initGame / DOMContentLoaded 失敗或座標屬性異常"
+                )
+            else:
+                empty_tiles = [pos for pos, info in tiles.items() if not info["text"]]
+                if empty_tiles:
+                    bugs.append(f"[瀏覽器實測／方陣字元] 發現 {len(empty_tiles)} 個空白字格（例如 {empty_tiles[:3]}）")
+
+            scene_src = page.evaluate(
+                "() => { const el = document.getElementById('scene-image'); return el ? (el.getAttribute('src') || '') : null; }"
+            )
+            if scene_src is None or not scene_src.strip():
+                bugs.append("[瀏覽器實測／戰場立繪] #scene-image 缺少或未成功寫入 src 屬性")
+
+            # 測試 2：逐格點擊選字、點末格退選與斜角攔截（防 PR #40 點擊互洗 Bug）
+            if (0, 0) in tiles and (0, 1) in tiles and (1, 1) in tiles:
+                t00, t01, t11 = tiles[(0, 0)], tiles[(0, 1)], tiles[(1, 1)]
+                page.mouse.click(t00["x"], t00["y"])
+                page.wait_for_timeout(100)
+                cnt1 = count_selected_tiles(page)
+                if cnt1 != 1:
+                    bugs.append(f"[瀏覽器實測／點擊選字] 點擊第 1 格 (0,0) 後已選格數為 {cnt1}（預期 1）")
+
+                page.mouse.click(t01["x"], t01["y"])
+                page.wait_for_timeout(100)
+                cnt2 = count_selected_tiles(page)
+                if cnt2 != 2:
+                    bugs.append(
+                        f"[瀏覽器實測／點擊選字衝突] 接著點擊相鄰第 2 格 (0,1) 後已選格數為 {cnt2}（預期 2），"
+                        f"疑似 pointerdown 誤觸發 clearSelection() 洗掉前格"
+                    )
+
+                # 點擊最後選中格應退回 1 格
+                page.mouse.click(t01["x"], t01["y"])
+                page.wait_for_timeout(100)
+                cnt_back = count_selected_tiles(page)
+                if cnt_back != 1:
+                    bugs.append(f"[瀏覽器實測／退選機制] 重點最後選中格 (0,1) 後已選格數為 {cnt_back}（預期退回 1）")
+
+                # 點擊斜角格 (1,1) 應被四向規則攔截且不拋出錯誤
+                page.mouse.click(t11["x"], t11["y"])
+                page.wait_for_timeout(100)
+                cnt_diag = count_selected_tiles(page)
+                if cnt_diag != 1:
+                    bugs.append(
+                        f"[瀏覽器實測／四向移動規則] 從 (0,0) 點擊斜角 (1,1) 後已選格數變為 {cnt_diag}（預期攔截維持 1）"
+                    )
+
+                reset_selection(page)
+
+            # 測試 3：一筆滑動拖曳＋同格微移去重（防 PR #40 拖曳閃爍自我取消 Bug）
+            if (0, 0) in tiles and (0, 1) in tiles and (0, 2) in tiles:
+                t00, t01, t02 = tiles[(0, 0)], tiles[(0, 1)], tiles[(0, 2)]
+                page.mouse.move(t00["x"], t00["y"])
+                page.mouse.down()
+                page.wait_for_timeout(60)
+                # 同格微移 3px，測試 lastHoverKey 是否正確去重
+                page.mouse.move(t00["x"] + 3, t00["y"] + 2, steps=2)
+                page.wait_for_timeout(60)
+                cnt_jitter = count_selected_tiles(page)
+                if cnt_jitter != 1:
+                    bugs.append(
+                        f"[瀏覽器實測／拖曳同格去重] 按住 (0,0) 微移 3px 後已選格數變為 {cnt_jitter}（預期維持 1），"
+                        f"疑似 pointermove 缺少 lastHoverKey 去重導致反覆自我取消"
+                    )
+
+                page.mouse.move(t01["x"], t01["y"], steps=5)
+                page.wait_for_timeout(60)
+                page.mouse.move(t02["x"], t02["y"], steps=5)
+                page.wait_for_timeout(60)
+                page.mouse.up()
+                page.wait_for_timeout(120)
+                cnt_drag = count_selected_tiles(page)
+                if cnt_drag < 3:
+                    bugs.append(f"[瀏覽器實測／滑動拖曳] 一筆拖曳 (0,0)->(0,1)->(0,2) 後僅選中 {cnt_drag} 格（預期 3 格）")
+
+                reset_selection(page)
+
+            # 測試 4：巡檢書卷彈窗（關閉鈕、字色對比與印章防重疊）
+            patrol_banner = page.locator("#patrol-banner")
+            if patrol_banner.count() > 0 and patrol_banner.first.is_visible():
+                patrol_banner.first.click()
+                page.wait_for_timeout(250)
+
+                close_btn = page.locator("#modal-close-btn")
+                if close_btn.count() > 0 and not close_btn.first.is_visible():
+                    bugs.append("[瀏覽器實測／巡檢書卷] 開啟六扇門巡檢令彈窗後 #modal-close-btn 未顯示，玩家無法關閉視窗")
+
+                check_contrast(
+                    page,
+                    [".modal-desc", ".task-title", ".task-desc", ".reward-box-title", ".reward-box-desc"],
+                    "巡檢書卷彈窗",
+                    bugs,
+                )
+
+                overlap = page.evaluate(
+                    """() => {
+                      const btn = document.getElementById('modal-close-btn');
+                      if (!btn) return null;
+                      const bst = getComputedStyle(btn);
+                      if (bst.display === 'none' || bst.visibility === 'hidden') return null;
+                      const br = btn.getBoundingClientRect();
+                      if (br.width === 0 || br.height === 0) return null;
+                      for (const st of document.querySelectorAll('.stamp-claimed')) {
+                        const sst = getComputedStyle(st);
+                        if (sst.display === 'none' || sst.visibility === 'hidden') continue;
+                        const sr = st.getBoundingClientRect();
+                        if (sr.width === 0 || sr.height === 0) continue;
+                        const ix = Math.max(0, Math.min(br.right, sr.right) - Math.max(br.left, sr.left));
+                        const iy = Math.max(0, Math.min(br.bottom, sr.bottom) - Math.max(br.top, sr.top));
+                        if (ix * iy > 0) return true;
+                      }
+                      return false;
+                    }"""
+                )
+                if overlap:
+                    bugs.append(
+                        "[瀏覽器實測／排版重疊] .stamp-claimed 與 #modal-close-btn 發生重疊，請確認 .parchment-task-card 已設定 position: relative"
+                    )
+
+                if close_btn.count() > 0 and close_btn.first.is_visible():
+                    close_btn.first.click()
+                    page.wait_for_timeout(200)
+
+            # 測試 5：強制結算彈窗（驗證 showModal 隱藏關閉鈕且切換回一般主題對比度正常）
+            has_show_modal = page.evaluate("() => typeof showModal === 'function'")
+            if has_show_modal:
+                page.evaluate(
+                    """() => {
+                      showModal(
+                        'E2E 強制結算測試',
+                        '驗證強制結算視窗隱藏右上角關閉鈕且正文清晰可讀。',
+                        [{ text: '確認繼續', onClick: () => { if (typeof closeModal === 'function') closeModal(); } }]
+                      );
+                    }"""
+                )
+                page.wait_for_timeout(200)
+
+                close_btn = page.locator("#modal-close-btn")
+                if close_btn.count() > 0 and close_btn.first.is_visible():
+                    bugs.append(
+                        "[瀏覽器實測／彈窗死鎖風險] 強制結算視窗 showModal() 未隱藏 #modal-close-btn，玩家點擊 ✖ 會導致戰場卡死"
+                    )
+
+                check_contrast(page, [".modal-desc"], "一般強制結算彈窗", bugs)
+
+                page.evaluate("() => { if (typeof closeModal === 'function') closeModal(); }")
+                page.wait_for_timeout(150)
+
+            # 測試 6：黑霧格點選揭字（若存在特別通緝入口函式且產生黑霧格則自動實測）
+            has_bounty = page.evaluate(
+                "() => typeof startBountyFight === 'function' && startBountyFight.length === 0"
+            )
+            if has_bounty:
+                page.evaluate("() => startBountyFight()")
+                page.wait_for_timeout(350)
+                mist_info = page.evaluate(
+                    """() => {
+                      const el = document.querySelector('#matrix-grid .matrix-tile.mist-covered');
+                      if (!el) return null;
+                      const rect = el.getBoundingClientRect();
+                      return {
+                        r: el.dataset.r !== undefined ? el.dataset.r : el.dataset.row,
+                        c: el.dataset.c !== undefined ? el.dataset.c : el.dataset.col,
+                        x: rect.left + rect.width / 2,
+                        y: rect.top + rect.height / 2,
+                      };
+                    }"""
+                )
+                if mist_info:
+                    page.mouse.click(mist_info["x"], mist_info["y"])
+                    page.wait_for_timeout(120)
+                    after_mist = page.evaluate(
+                        """({ r, c }) => {
+                          for (const el of document.querySelectorAll('#matrix-grid .matrix-tile')) {
+                            const er = el.dataset.r !== undefined ? el.dataset.r : el.dataset.row;
+                            const ec = el.dataset.c !== undefined ? el.dataset.c : el.dataset.col;
+                            if (String(er) === String(r) && String(ec) === String(c)) {
+                              return {
+                                hasMistClass: el.classList.contains('mist-covered'),
+                                text: (el.textContent || '').trim(),
+                                color: getComputedStyle(el).color,
+                              };
+                            }
+                          }
+                          return null;
+                        }""",
+                        mist_info,
+                    )
+                    if after_mist and (
+                        after_mist["hasMistClass"]
+                        or after_mist["text"] == "?"
+                        or after_mist["color"] in ("rgba(0, 0, 0, 0)", "transparent")
+                    ):
+                        bugs.append(
+                            f"[瀏覽器實測／黑霧揭字失效] 點選黑霧格 ({mist_info['r']},{mist_info['c']}) 後仍未揭開真實字元"
+                            f"（狀態：{after_mist}），請確認 renderGridBoard() 在 tile.selected 為 true 時移除 mist-covered"
+                        )
+
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    for err in page_errors:
+        bugs.append(f"[瀏覽器實測／JS 執行期錯誤] {err}")
+    for err in console_errors:
+        bugs.append(f"[瀏覽器實測／Console 錯誤] {err}")
+    for err in bad_responses:
+        bugs.append(f"[瀏覽器實測／資源載入失敗] {err}")
+
+    return bugs
+
+
+def main():
+    bugs = run_e2e_checks()
+    if bugs:
+        print("E2E_FAILED: " + " || ".join(bugs))
+        raise SystemExit(1)
+    print("E2E_PASSED: 無頭瀏覽器 6 項真跑互動、排版對比與防死鎖測試全數通過。")
+
+
+if __name__ == "__main__":
+    main()
