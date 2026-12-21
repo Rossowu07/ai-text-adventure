@@ -5,6 +5,7 @@ import subprocess
 from llm_client import call_gemini
 
 GUARDRAILS_PATH = "agents/coding_guardrails.md"
+E2E_SCRIPT_PATH = "agents/e2e_browser_test.py"
 
 SYSTEM_PROMPT = """
 你是武俠文字冒險網頁遊戲的「專職偵錯部（QA & Debug Agent）」。
@@ -174,11 +175,6 @@ def check_dom_alignment() -> list[str]:
 
 
 def check_css_class_alignment() -> tuple[list[str], list[str]]:
-    """
-    回傳 (hard_errors, advisory_hints)：
-    - hard_errors：style.css 大括號不平衡，或 engine.js 動態寫入（className / classList.add）之 class 未在 style.css 定義。
-    - advisory_hints：index.html 靜態 class 未在 style.css 定義（交由 AI 清單判別是否為純語意容器或樣式脫鉤）。
-    """
     hard_errors = []
     advisory_hints = []
     if not os.path.exists("style.css"):
@@ -242,6 +238,38 @@ def check_css_class_alignment() -> tuple[list[str], list[str]]:
     return hard_errors, advisory_hints
 
 
+def check_browser_e2e() -> list[str]:
+    """第 4 層防護：呼叫 Playwright 無頭瀏覽器執行真實前端互動與排版測試。"""
+    if not os.path.exists(E2E_SCRIPT_PATH):
+        return []
+    try:
+        proc = subprocess.run(
+            ["python", E2E_SCRIPT_PATH],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90,
+        )
+    except subprocess.TimeoutExpired:
+        return ["[瀏覽器實測] Playwright 無頭瀏覽器測試逾時（超過 90 秒）"]
+
+    stdout = (proc.stdout or "").strip()
+    stderr = (proc.stderr or "").strip()
+    if proc.returncode == 0:
+        if stdout:
+            print(stdout)
+        return []
+
+    if "E2E_FAILED:" in stdout:
+        detail = stdout.split("E2E_FAILED:", 1)[1].strip()
+        return [item.strip() for item in detail.split("||") if item.strip()]
+
+    # 若為腳本本身語法或環境錯誤，保留 stderr 讓 supervise_pipeline.py 正確識別
+    combined = "\n".join(part for part in (stdout, stderr) if part).strip()
+    return [f"[瀏覽器實測異常]\n{combined[-1200:]}"]
+
+
 def check_ai_logic(advisory_hints: list[str]) -> list[str]:
     files_text = []
     guardrails = load_guardrails()
@@ -283,13 +311,16 @@ def main():
     )
 
     if not all_bugs:
+        all_bugs.extend(check_browser_e2e())
+
+    if not all_bugs:
         all_bugs.extend(check_ai_logic(advisory_hints))
 
     if all_bugs:
         print("DEBUG_FAILED: " + " || ".join(all_bugs))
         raise SystemExit(1)
 
-    print("DEBUG_PASSED: 所有資安規則、語法、核心錨點、DOM/CSS 對齊與 7 點遊戲邏輯檢查皆通過。")
+    print("DEBUG_PASSED: 所有資安規則、語法、核心錨點、DOM/CSS 對齊、無頭瀏覽器實測與 7 點遊戲邏輯檢查皆通過。")
 
 
 if __name__ == "__main__":
