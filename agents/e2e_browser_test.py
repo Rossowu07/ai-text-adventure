@@ -81,6 +81,43 @@ def start_local_server(root_dir: str) -> tuple[http.server.ThreadingHTTPServer, 
     return server, f"http://127.0.0.1:{port}"
 
 
+def scroll_grid_into_view(page):
+    """點擊或拖曳前強制將奇門方陣捲動至視窗中央，避免上方新增面板將方陣推出 844px 視窗外。"""
+    grid = page.locator("#matrix-grid")
+    if grid.count() > 0:
+        grid.first.evaluate(
+            "el => el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })"
+        )
+        page.wait_for_timeout(120)
+
+
+def ensure_tile_in_view(page, r: int, c: int) -> dict | None:
+    """確保單一目標字格位於可視範圍內，並回傳捲動後的最新座標資訊。"""
+    page.evaluate(
+        """({ r, c }) => {
+          for (const el of document.querySelectorAll('#matrix-grid .matrix-tile')) {
+            const er = el.dataset.r !== undefined ? el.dataset.r : el.dataset.row;
+            const ec = el.dataset.c !== undefined ? el.dataset.c : el.dataset.col;
+            if (Number(er) === r && Number(ec) === c) {
+              const rect = el.getBoundingClientRect();
+              const outOfView =
+                rect.top < 0 ||
+                rect.left < 0 ||
+                rect.bottom > window.innerHeight ||
+                rect.right > window.innerWidth;
+              if (outOfView) {
+                el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+              }
+              return;
+            }
+          }
+        }""",
+        {"r": r, "c": c},
+    )
+    page.wait_for_timeout(80)
+    return get_tile_map(page).get((r, c))
+
+
 def get_tile_map(page) -> dict[tuple[int, int], dict]:
     items = page.evaluate(
         """() => {
@@ -99,6 +136,11 @@ def get_tile_map(page) -> dict[tuple[int, int], dict]:
               y: rect.top + rect.height / 2,
               width: rect.width,
               height: rect.height,
+              inViewport:
+                rect.top >= 0 &&
+                rect.left >= 0 &&
+                rect.bottom <= window.innerHeight &&
+                rect.right <= window.innerWidth,
             });
           }
           return out;
@@ -109,6 +151,21 @@ def get_tile_map(page) -> dict[tuple[int, int], dict]:
         if item["width"] > 0 and item["height"] > 0:
             tile_map[(item["r"], item["c"])] = item
     return tile_map
+
+
+def format_diag(page, page_errors: list[str], tile: dict | None = None) -> str:
+    """產出精簡視窗、座標與執行期例外診斷資訊，協助主管會診直接定位根因。"""
+    vp = page.evaluate(
+        "() => ({ w: window.innerWidth, h: window.innerHeight, scrollY: Math.round(window.scrollY) })"
+    )
+    parts = [f"視窗={vp['w']}x{vp['h']}, scrollY={vp['scrollY']}"]
+    if tile:
+        parts.append(
+            f"目標格=({tile['r']},{tile['c']}) 座標=({tile['x']:.1f},{tile['y']:.1f}) 可視={tile.get('inViewport')}"
+        )
+    if page_errors:
+        parts.append(f"JS例外={page_errors[:2]}")
+    return "；".join(parts)
 
 
 def count_selected_tiles(page) -> int:
@@ -198,7 +255,7 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
             if len(tiles) < 16:
                 bugs.append(
                     f"[瀏覽器實測／方陣渲染] #matrix-grid 僅渲染出 {len(tiles)} 格 .matrix-tile（預期至少 16 格），"
-                    f"疑似 initGame / DOMContentLoaded 失敗或座標屬性異常"
+                    f"疑似 initGame / DOMContentLoaded 失敗或座標屬性異常（{format_diag(page, page_errors)}）"
                 )
             else:
                 empty_tiles = [pos for pos, info in tiles.items() if not info["text"]]
@@ -211,34 +268,54 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
             if scene_src is None or not scene_src.strip():
                 bugs.append("[瀏覽器實測／戰場立繪] #scene-image 缺少或未成功寫入 src 屬性")
 
-            # 測試 2：逐格點擊選字、點末格退選與斜角攔截
+            # 測試 2：逐格點擊選字、點末格退選與斜角攔截（先捲動置中再取最新座標）
+            scroll_grid_into_view(page)
+            tiles = get_tile_map(page)
             if (0, 0) in tiles and (0, 1) in tiles and (1, 1) in tiles:
-                t00, t01, t11 = tiles[(0, 0)], tiles[(0, 1)], tiles[(1, 1)]
+                t00 = tiles[(0, 0)] if tiles[(0, 0)]["inViewport"] else ensure_tile_in_view(page, 0, 0)
                 page.mouse.click(t00["x"], t00["y"])
                 page.wait_for_timeout(100)
-                if count_selected_tiles(page) != 1:
-                    bugs.append("[瀏覽器實測／點擊選字] 點擊第 1 格 (0,0) 後已選格數非 1")
-
-                page.mouse.click(t01["x"], t01["y"])
-                page.wait_for_timeout(100)
-                if count_selected_tiles(page) != 2:
+                cnt1 = count_selected_tiles(page)
+                if cnt1 != 1:
                     bugs.append(
-                        "[瀏覽器實測／點擊選字衝突] 接著點擊相鄰第 2 格 (0,1) 後已選格數非 2，疑似 pointerdown 誤清選字"
+                        f"[瀏覽器實測／點擊選字] 點擊第 1 格 (0,0) 後已選格數為 {cnt1}（預期 1；{format_diag(page, page_errors, t00)}）"
                     )
 
+                tiles = get_tile_map(page)
+                t01 = tiles[(0, 1)] if tiles[(0, 1)]["inViewport"] else ensure_tile_in_view(page, 0, 1)
                 page.mouse.click(t01["x"], t01["y"])
                 page.wait_for_timeout(100)
-                if count_selected_tiles(page) != 1:
-                    bugs.append("[瀏覽器實測／退選機制] 重點最後選中格 (0,1) 後未正確退回 1 格")
+                cnt2 = count_selected_tiles(page)
+                if cnt2 != 2:
+                    bugs.append(
+                        f"[瀏覽器實測／點擊選字衝突] 接著點擊相鄰第 2 格 (0,1) 後已選格數為 {cnt2}（預期 2；{format_diag(page, page_errors, t01)}）"
+                    )
 
+                tiles = get_tile_map(page)
+                t01 = tiles[(0, 1)] if tiles[(0, 1)]["inViewport"] else ensure_tile_in_view(page, 0, 1)
+                page.mouse.click(t01["x"], t01["y"])
+                page.wait_for_timeout(100)
+                cnt_back = count_selected_tiles(page)
+                if cnt_back != 1:
+                    bugs.append(
+                        f"[瀏覽器實測／退選機制] 重點最後選中格 (0,1) 後已選格數為 {cnt_back}（預期退回 1；{format_diag(page, page_errors, t01)}）"
+                    )
+
+                tiles = get_tile_map(page)
+                t11 = tiles[(1, 1)] if tiles[(1, 1)]["inViewport"] else ensure_tile_in_view(page, 1, 1)
                 page.mouse.click(t11["x"], t11["y"])
                 page.wait_for_timeout(100)
-                if count_selected_tiles(page) != 1:
-                    bugs.append("[瀏覽器實測／四向移動規則] 從 (0,0) 點擊斜角 (1,1) 未遭攔截")
+                cnt_diag = count_selected_tiles(page)
+                if cnt_diag != 1:
+                    bugs.append(
+                        f"[瀏覽器實測／四向移動規則] 從 (0,0) 點擊斜角 (1,1) 後已選格數為 {cnt_diag}（預期攔截維持 1；{format_diag(page, page_errors, t11)}）"
+                    )
 
                 reset_selection(page)
 
-            # 測試 3：一筆滑動拖曳＋同格微移去重
+            # 測試 3：一筆滑動拖曳＋同格微移去重（reset_selection 後務必重新置中捲動）
+            scroll_grid_into_view(page)
+            tiles = get_tile_map(page)
             if (0, 0) in tiles and (0, 1) in tiles and (0, 2) in tiles:
                 t00, t01, t02 = tiles[(0, 0)], tiles[(0, 1)], tiles[(0, 2)]
                 page.mouse.move(t00["x"], t00["y"])
@@ -246,9 +323,10 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                 page.wait_for_timeout(60)
                 page.mouse.move(t00["x"] + 3, t00["y"] + 2, steps=2)
                 page.wait_for_timeout(60)
-                if count_selected_tiles(page) != 1:
+                cnt_jitter = count_selected_tiles(page)
+                if cnt_jitter != 1:
                     bugs.append(
-                        "[瀏覽器實測／拖曳同格去重] 按住 (0,0) 微移 3px 後取消選取，疑似 pointermove 缺少 lastHoverKey 去重"
+                        f"[瀏覽器實測／拖曳同格去重] 按住 (0,0) 微移 3px 後已選格數為 {cnt_jitter}（預期維持 1；{format_diag(page, page_errors, t00)}）"
                     )
 
                 page.mouse.move(t01["x"], t01["y"], steps=5)
@@ -257,8 +335,11 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                 page.wait_for_timeout(60)
                 page.mouse.up()
                 page.wait_for_timeout(120)
-                if count_selected_tiles(page) < 3:
-                    bugs.append("[瀏覽器實測／滑動拖曳] 一筆拖曳 (0,0)->(0,1)->(0,2) 後未成功選滿 3 格")
+                cnt_drag = count_selected_tiles(page)
+                if cnt_drag < 3:
+                    bugs.append(
+                        f"[瀏覽器實測／滑動拖曳] 一筆拖曳 (0,0)->(0,1)->(0,2) 後僅選中 {cnt_drag} 格（預期 3 格；{format_diag(page, page_errors, t02)}）"
+                    )
 
                 reset_selection(page)
 
@@ -280,7 +361,6 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                     bugs,
                 )
 
-                # 無論是否已領獎，必檢每張任務卡的 position 非 static，根絕 .stamp-claimed 飛出卡片蓋住 ✖
                 bad_card_pos = page.evaluate(
                     """() => {
                       const bad = [];
@@ -321,7 +401,6 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                 if overlap:
                     bugs.append("[瀏覽器實測／排版重疊] .stamp-claimed 與 #modal-close-btn 發生邊界重疊")
 
-                # 順手嘗試從書卷按鈕進入特別通緝關（供測試 6 使用，不依賴全域函式）
                 bounty_btn = page.locator("button:has-text('前往緝拿'), button:has-text('通緝')")
                 if bounty_btn.count() > 0 and bounty_btn.first.is_visible():
                     bounty_btn.first.click()
@@ -358,7 +437,7 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
             else:
                 warnings.append("未於全域偵測到 showModal()，已略過強制結算彈窗自動驗證")
 
-            # 測試 6：黑霧格點選揭字（優先承接按鈕進入的通緝關，否則退回呼叫 startBountyFight）
+            # 測試 6：黑霧格點選揭字（進入通緝關後先捲動置中再定位黑霧格）
             if not bounty_entered:
                 has_bounty_fn = page.evaluate(
                     "() => typeof startBountyFight === 'function' && startBountyFight.length === 0"
@@ -371,48 +450,48 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                     warnings.append("未偵測到通緝關入口按鈕或 startBountyFight()，已略過黑霧格揭字測試")
 
             if bounty_entered:
-                mist_info = page.evaluate(
+                scroll_grid_into_view(page)
+                mist_coord = page.evaluate(
                     """() => {
                       const el = document.querySelector('#matrix-grid .matrix-tile.mist-covered');
                       if (!el) return null;
-                      const rect = el.getBoundingClientRect();
                       return {
-                        r: el.dataset.r !== undefined ? el.dataset.r : el.dataset.row,
-                        c: el.dataset.c !== undefined ? el.dataset.c : el.dataset.col,
-                        x: rect.left + rect.width / 2,
-                        y: rect.top + rect.height / 2,
+                        r: Number(el.dataset.r !== undefined ? el.dataset.r : el.dataset.row),
+                        c: Number(el.dataset.c !== undefined ? el.dataset.c : el.dataset.col),
                       };
                     }"""
                 )
-                if mist_info:
-                    page.mouse.click(mist_info["x"], mist_info["y"])
-                    page.wait_for_timeout(120)
-                    after_mist = page.evaluate(
-                        """({ r, c }) => {
-                          for (const el of document.querySelectorAll('#matrix-grid .matrix-tile')) {
-                            const er = el.dataset.r !== undefined ? el.dataset.r : el.dataset.row;
-                            const ec = el.dataset.c !== undefined ? el.dataset.c : el.dataset.col;
-                            if (String(er) === String(r) && String(ec) === String(c)) {
-                              return {
-                                hasMistClass: el.classList.contains('mist-covered'),
-                                text: (el.textContent || '').trim(),
-                                color: getComputedStyle(el).color,
-                              };
-                            }
-                          }
-                          return null;
-                        }""",
-                        mist_info,
-                    )
-                    if after_mist and (
-                        after_mist["hasMistClass"]
-                        or after_mist["text"] == "?"
-                        or after_mist["color"] in ("rgba(0, 0, 0, 0)", "transparent")
-                    ):
-                        bugs.append(
-                            f"[瀏覽器實測／黑霧揭字失效] 點選黑霧格 ({mist_info['r']},{mist_info['c']}) 後仍未揭開真實字元"
-                            f"（狀態：{after_mist}），請確認 renderGridBoard() 在 tile.selected 為 true 時移除 mist-covered"
+                if mist_coord:
+                    mist_tile = ensure_tile_in_view(page, mist_coord["r"], mist_coord["c"])
+                    if mist_tile:
+                        page.mouse.click(mist_tile["x"], mist_tile["y"])
+                        page.wait_for_timeout(120)
+                        after_mist = page.evaluate(
+                            """({ r, c }) => {
+                              for (const el of document.querySelectorAll('#matrix-grid .matrix-tile')) {
+                                const er = el.dataset.r !== undefined ? el.dataset.r : el.dataset.row;
+                                const ec = el.dataset.c !== undefined ? el.dataset.c : el.dataset.col;
+                                if (Number(er) === r && Number(ec) === c) {
+                                  return {
+                                    hasMistClass: el.classList.contains('mist-covered'),
+                                    text: (el.textContent || '').trim(),
+                                    color: getComputedStyle(el).color,
+                                  };
+                                }
+                              }
+                              return null;
+                            }""",
+                            mist_coord,
                         )
+                        if after_mist and (
+                            after_mist["hasMistClass"]
+                            or after_mist["text"] == "?"
+                            or after_mist["color"] in ("rgba(0, 0, 0, 0)", "transparent")
+                        ):
+                            bugs.append(
+                                f"[瀏覽器實測／黑霧揭字失效] 點選黑霧格 ({mist_coord['r']},{mist_coord['c']}) 後仍未揭開真實字元"
+                                f"（狀態：{after_mist}；{format_diag(page, page_errors, mist_tile)}）"
+                            )
                 else:
                     warnings.append("進入通緝關後盤面未出現 .mist-covered 黑霧格，未驗證揭字行為")
 
