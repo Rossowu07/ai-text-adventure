@@ -5,7 +5,6 @@ import subprocess
 import time
 import traceback
 import requests
-from llm_client import call_gemini
 
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
@@ -17,6 +16,12 @@ NEEDS_DEV = os.environ.get("NEEDS_DEV", "false") == "true"
 NEEDS_ART = os.environ.get("NEEDS_ART", "false") == "true"
 MAX_ROUNDS = 3
 SCRIPT_TIMEOUT_SEC = 600
+
+DISCUSSION_HISTORY_PATH = "/tmp/discussion_history.txt"
+PLAN_SPEC_PATH = "/tmp/plan_spec.txt"
+FIX_HINT_PATH = "/tmp/fix_hint.txt"
+PIPELINE_STATUS_PATH = "/tmp/pipeline_status.json"
+MIN_VALID_IMAGE_BYTES = 5000
 
 FATAL_PY_ERROR_RE = re.compile(
     r"^(?:[A-Za-z_][\w.]*\.)?"
@@ -32,11 +37,13 @@ FRONTEND_ZH_LINE_RE = re.compile(
     r"(index\.html|style\.css|engine\.js|data/story\.json)\s*第\s*(\d+)\s*行"
 )
 JSON_LINE_RE = re.compile(r"\bline\s+(\d+)\s+column\s+\d+")
+SCENE_IMG_REF_RE = re.compile(r"assets/scenes/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)")
 
 DEPT_NAME_MAP = {
     "agents/plan_agent.py": "企劃部",
     "agents/dev_agent.py": "程式設計部",
     "agents/debug_agent.py": "專職偵錯部",
+    "agents/e2e_browser_test.py": "專職偵錯部（無頭瀏覽器實測）",
     "agents/art_agent.py": "美術設計部",
     "agents/sec_agent.py": "資安體檢部",
     "agents/llm_client.py": "共用模型引擎",
@@ -47,13 +54,14 @@ TROUBLESHOOT_PROMPT = """
 你正在召集【企劃部、程式設計部、專職偵錯部】進行跨部門深入探討會議，務必找出根本原因並制定可執行的解決方案。
 
 判讀原則：
-- 請優先依據【報錯檔案關鍵片段（實際原始碼）】與【自動靜態線索】下判斷，切勿憑空猜測未出現的問題。
+- 請優先依據【原始錯誤與異常現象】、【報錯檔案關鍵片段（實際原始碼）】與【自動靜態線索】下判斷，切勿憑空猜測未出現的問題。
+- 若錯誤清單包含多項 Bug，必須逐項給出具體修復指令，不可漏修任何一條。
 - Python 字串內出現全形中文引號「」完全合法；若看到 SyntaxError: invalid character '「'，應優先檢查上方是否漏關三引號或重複貼入舊段落，而不是把中文引號改成半形引號。
 - 程式部白名單僅允許修改 index.html、style.css、engine.js、data/story.json；若問題出在 agents/*.py，請明確指出需由董事長手動修復。
 
-請嚴格輸出以下繁體中文結構（精簡扼要，300 字以內）：
-1. 【問題根因分析】：精準指出確切檔案、行號與真實原因。
-2. 【跨部門決議與具體修復步驟】：明確指示下一輪該修改哪個檔案、哪個函式或欄位，確保一次修復。
+請嚴格輸出以下繁體中文結構（精簡扼要，500 字以內）：
+1. 【問題根因分析】：逐條精準指出確切檔案、行號／選擇器與真實原因。
+2. 【跨部門決議與具體修復步驟】：明確指示下一輪該修改哪個檔案、哪個函式或樣式，確保一次修齊。
 """
 
 
@@ -62,6 +70,42 @@ def format_code_block(text: str, lang: str = "") -> str:
     quad = "`" * 4
     fence = quad if triple in text else triple
     return f"{fence}{lang}\n{text}\n{fence}"
+
+
+def load_source_body() -> str:
+    if os.path.exists(DISCUSSION_HISTORY_PATH):
+        try:
+            with open(DISCUSSION_HISTORY_PATH, "r", encoding="utf-8") as f:
+                content = f.read().strip()
+            if content:
+                return content
+        except Exception:
+            pass
+    return ISSUE_BODY
+
+
+def write_pipeline_status(all_done: bool, dev_done: bool, art_done: bool, unresolved: list[str]):
+    payload = {
+        "all_done": all_done,
+        "dev_done": dev_done,
+        "art_done": art_done,
+        "unresolved": unresolved,
+    }
+    try:
+        with open(PIPELINE_STATUS_PATH, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[SUPERVISE] 寫入狀態檔失敗：{e}")
+
+    github_output = os.environ.get("GITHUB_OUTPUT")
+    if github_output:
+        try:
+            with open(github_output, "a", encoding="utf-8") as f:
+                f.write(f"all_done={'true' if all_done else 'false'}\n")
+                f.write(f"dev_done={'true' if dev_done else 'false'}\n")
+                f.write(f"art_done={'true' if art_done else 'false'}\n")
+        except Exception as e:
+            print(f"[SUPERVISE] 寫入 GITHUB_OUTPUT 失敗：{e}")
 
 
 def normalize_rel_path(raw_path: str) -> str | None:
@@ -289,7 +333,6 @@ def notify_discord(msg: str):
     chunks = []
     current = ""
     for raw_line in msg.splitlines(keepends=True):
-        # 避免超長單行突破 Discord 2,000 字元上限
         segments = [raw_line[i : i + 1900] for i in range(0, len(raw_line), 1900)] or [""]
         for seg in segments:
             if len(current) + len(seg) > 1900:
@@ -354,14 +397,24 @@ def run_dept_script(script_path: str, extra_env: dict = None) -> tuple[bool, str
     stderr = (proc.stderr or "").strip()
     parts = []
     if stdout:
-        parts.append(stdout[-800:])
+        # 完整保留 DEBUG_FAILED / E2E_FAILED 錯誤清單（上限 3500 字），避免截斷前半部 Bug
+        marker_idx = -1
+        for marker in ("DEBUG_FAILED:", "E2E_FAILED:", "ART_PARTIAL_FAILED:"):
+            idx = stdout.find(marker)
+            if idx != -1:
+                marker_idx = idx
+                break
+        if marker_idx != -1:
+            parts.append(stdout[marker_idx : marker_idx + 3500])
+        else:
+            parts.append(stdout[-2000:])
     if stderr:
         parts.append(stderr[-1800:])
     return proc.returncode == 0, "\n".join(parts).strip()
 
 
 def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
-    """AI 主管召集相關部門深入探討問題（優先讀取實際報錯檔關鍵片段）。"""
+    """AI 主管召集相關部門深入探討問題（延遲匯入 llm_client，優先讀取實際報錯檔關鍵片段）。"""
     error_snippets, anomaly_hints = extract_error_snippets(error_detail)
     context_blocks = []
     if error_snippets:
@@ -370,19 +423,26 @@ def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
         context_blocks.append("【自動靜態線索】\n" + "\n".join(f"- {h}" for h in anomaly_hints))
 
     frontend_previews = []
-    for path in ["index.html", "engine.js", "data/story.json"]:
+    for path in ["index.html", "style.css", "engine.js", "data/story.json"]:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8", errors="replace") as f:
-                frontend_previews.append(f"=== {path}（前 1000 字） ===\n{f.read()[:1000]}")
+                text = f.read()
+            if path == "style.css" and len(text) > 1600:
+                preview = text[:600] + "\n/* ... */\n" + text[-1000:]
+                frontend_previews.append(f"=== {path}（頭尾摘要） ===\n{preview}")
+            else:
+                frontend_previews.append(f"=== {path}（前 1000 字） ===\n{text[:1000]}")
     if frontend_previews:
         context_blocks.append("【前端檔案摘要參考】\n" + "\n\n".join(frontend_previews))
 
     prompt = (
         f"【卡關部門】：{dept_label}\n"
-        f"【原始錯誤與異常現象】：\n{error_detail}\n\n"
+        f"【原始錯誤與異常現象】：\n{error_detail[:3500]}\n\n"
         + "\n\n".join(context_blocks)
     )
     try:
+        from llm_client import call_gemini
+
         resolution = call_gemini(
             contents=prompt,
             system_instruction=TROUBLESHOOT_PROMPT,
@@ -391,7 +451,7 @@ def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
         return resolution.strip()
     except Exception as e:
         return (
-            f"【問題根因分析】{error_detail[:300]}\n"
+            f"【問題根因分析】{error_detail[:400]}\n"
             f"【跨部門決議】請針對上述錯誤與關鍵片段修正對應檔案與欄位。（會診模型呼叫異常：{e}）"
         )
 
@@ -435,6 +495,7 @@ def halt_on_fatal_error(fatal: dict, dept_status: dict, discussion_logs: list[st
     for dept, st in list(dept_status.items()):
         if st == "待執行":
             dept_status[dept] = "⏸️ 已中止（等待腳本修復後再執行）"
+    write_pipeline_status(False, False, False, [fatal["summary"]])
     report = build_fatal_report(fatal, dept_status, discussion_logs)
     post_issue_comment(report)
     notify_discord(report)
@@ -473,11 +534,20 @@ def inspect_dev() -> list[str]:
     return errors
 
 
+def is_valid_image_file(path: str) -> bool:
+    norm = os.path.normpath(path)
+    return os.path.isfile(norm) and os.path.getsize(norm) > MIN_VALID_IMAGE_BYTES
+
+
 def inspect_art() -> list[str]:
+    """檢查 story.json 全部場景與 engine.js 引用的 assets/scenes/* 圖檔皆存在且非損毀空檔。"""
     missing = []
+    seen_paths = set()
+
     try:
         with open("data/story.json", "r", encoding="utf-8") as f:
-            story = json.load(f)
+            story_raw = f.read()
+        story = json.loads(story_raw)
     except Exception:
         return ["無法讀取 story.json 檢查圖片"]
 
@@ -486,13 +556,38 @@ def inspect_art() -> list[str]:
 
     for sid, sdata in story["scenes"].items():
         if isinstance(sdata, dict):
-            img = sdata.get("image", "").strip()
-            if not img or not os.path.exists(img):
-                missing.append(sid)
+            img = str(sdata.get("image", "")).strip()
+            if not img:
+                missing.append(f"{sid}（未填 image）")
+                continue
+            seen_paths.add(img)
+            if not is_valid_image_file(img):
+                missing.append(f"{sid}（{img}）")
+
+    # 補充掃描 data/story.json 其他區塊與 engine.js 引用的場景圖
+    for ref in sorted(set(SCENE_IMG_REF_RE.findall(story_raw))):
+        if ref not in seen_paths:
+            seen_paths.add(ref)
+            if not is_valid_image_file(ref):
+                missing.append(ref)
+
+    if os.path.exists("engine.js"):
+        try:
+            with open("engine.js", "r", encoding="utf-8", errors="replace") as f:
+                engine_raw = f.read()
+            for ref in sorted(set(SCENE_IMG_REF_RE.findall(engine_raw))):
+                if ref not in seen_paths:
+                    seen_paths.add(ref)
+                    if not is_valid_image_file(ref):
+                        missing.append(ref)
+        except Exception:
+            pass
+
     return missing
 
 
 def run_pipeline():
+    source_body = load_source_body()
     dev_pending = NEEDS_DEV
     art_pending = NEEDS_ART or NEEDS_DEV
     plan_spec_text = ""
@@ -507,10 +602,12 @@ def run_pipeline():
         "美術設計部": "待執行" if art_pending else "無須異動",
     }
 
-    # 步驟 -1：開工前語法體檢（提早攔截 SyntaxError / IndentationError / TabError）
-    scripts_to_check = []
+    # 步驟 -1：開工前語法體檢（涵蓋共用模型引擎與無頭瀏覽器實測腳本）
+    scripts_to_check = ["agents/llm_client.py"]
     if dev_pending:
-        scripts_to_check.extend(["agents/plan_agent.py", "agents/dev_agent.py", "agents/debug_agent.py"])
+        scripts_to_check.extend(
+            ["agents/plan_agent.py", "agents/dev_agent.py", "agents/debug_agent.py", "agents/e2e_browser_test.py"]
+        )
     if art_pending:
         scripts_to_check.append("agents/art_agent.py")
     if os.path.exists("agents/sec_agent.py"):
@@ -525,14 +622,24 @@ def run_pipeline():
             "🛑 開工前語法檢查未通過（已立即停機）",
         )
 
+    # 確保討論紀錄落盤，避免超長字串走環境變數觸發 E2BIG
+    if source_body and not os.path.exists(DISCUSSION_HISTORY_PATH):
+        try:
+            with open(DISCUSSION_HISTORY_PATH, "w", encoding="utf-8") as f:
+                f.write(source_body)
+        except Exception:
+            pass
+
     # 步驟 0：只要涉及遊戲開發或介面玩法修改，先由「企劃部」產出執行規格書
     if dev_pending:
-        plan_ok, plan_log = run_dept_script(
-            "agents/plan_agent.py",
-            {"PLAN_MODE": "spec", "DISCUSSION_HISTORY": ISSUE_BODY},
-        )
-        if plan_ok and os.path.exists("/tmp/plan_spec.txt"):
-            with open("/tmp/plan_spec.txt", "r", encoding="utf-8") as f:
+        plan_env = {
+            "PLAN_MODE": "spec",
+            "DISCUSSION_HISTORY_FILE": DISCUSSION_HISTORY_PATH,
+            "DISCUSSION_HISTORY": source_body[:20000],
+        }
+        plan_ok, plan_log = run_dept_script("agents/plan_agent.py", plan_env)
+        if plan_ok and os.path.exists(PLAN_SPEC_PATH):
+            with open(PLAN_SPEC_PATH, "r", encoding="utf-8") as f:
                 plan_spec_text = f.read().strip()
             dept_status["企劃部"] = "✅ 已產出《遊戲企劃執行規格書》"
         else:
@@ -545,7 +652,12 @@ def run_pipeline():
                     "🛑 腳本執行發生致命錯誤（已立即停機）",
                 )
             dept_status["企劃部"] = f"⚠️ 規格書產出異常（{plan_log[:120]}），改依主管交辦單直接施工"
-            plan_spec_text = ISSUE_BODY
+            plan_spec_text = source_body
+            try:
+                with open(PLAN_SPEC_PATH, "w", encoding="utf-8") as f:
+                    f.write(plan_spec_text)
+            except Exception:
+                pass
 
     # 步驟 1~3：主管監督各部門施工、偵錯與問題深入探討（最多 3 輪）
     for round_idx in range(1, MAX_ROUNDS + 1):
@@ -553,10 +665,20 @@ def run_pipeline():
 
         # 1. 督導程式設計部 ＋ 專職偵錯部
         if dev_pending:
-            ok, log = run_dept_script(
-                "agents/dev_agent.py",
-                {"PLAN_SPEC": plan_spec_text, "FIX_HINT": dev_fix_hint},
-            )
+            try:
+                with open(FIX_HINT_PATH, "w", encoding="utf-8") as f:
+                    f.write(dev_fix_hint)
+            except Exception:
+                pass
+
+            dev_env = {
+                "PLAN_SPEC_FILE": PLAN_SPEC_PATH,
+                "FIX_HINT_FILE": FIX_HINT_PATH,
+                "DISCUSSION_HISTORY_FILE": DISCUSSION_HISTORY_PATH,
+                "PLAN_SPEC": plan_spec_text[:20000],
+                "FIX_HINT": dev_fix_hint[:10000],
+            }
+            ok, log = run_dept_script("agents/dev_agent.py", dev_env)
             if not ok:
                 fatal = detect_fatal_agent_error(log)
                 if fatal:
@@ -581,7 +703,7 @@ def run_pipeline():
                         dev_pending = False
                         last_dev_summary = ""
                         dept_status["程式設計部"] = "✅ 已依企劃規格完成前端與劇情更新"
-                        dept_status["專職偵錯部"] = "✅ 通過語法、DOM ID 與邏輯全套偵錯"
+                        dept_status["專職偵錯部"] = "✅ 通過資安、語法、DOM/CSS 對齊、無頭瀏覽器實測與邏輯偵錯"
                         round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
                     else:
                         fatal = detect_fatal_agent_error(dbg_log)
@@ -609,10 +731,10 @@ def run_pipeline():
                     discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（劇情結構會診）\n{resolution}")
                     round_notes.append("💻 程式部：⚠️ 劇情結構未通過，主管已召集企劃與程式部深入探討修正")
 
-        # 2. 督導美術設計部
-        if art_pending:
+        # 2. 督導美術設計部：務必等程式部與偵錯部完工（not dev_pending）再補畫新場景圖，避免漏圖
+        if art_pending and not dev_pending:
             ok, log = run_dept_script("agents/art_agent.py")
-            if not ok:
+            if not ok and "ART_PARTIAL_FAILED:" not in log:
                 fatal = detect_fatal_agent_error(log)
                 if fatal:
                     halt_on_fatal_error(
@@ -621,23 +743,23 @@ def run_pipeline():
                         discussion_logs,
                         "🛑 腳本執行發生致命錯誤（已立即停機）",
                     )
-                dept_status["美術設計部"] = "❌ 執行腳本異常"
-                resolution = deep_troubleshoot("美術設計部（生圖腳本異常）", log)
-                last_art_summary = "美術部執行腳本異常（詳見上方會診根因）"
-                discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（美術部異常）\n{resolution}")
-                round_notes.append("🎨 美術部：⚠️ 執行異常，主管已介入排查並排入重試")
+                dept_status["美術設計部"] = "⚠️ 生圖腳本異常，排入重試"
+                last_art_summary = f"美術部執行異常：{log[:200]}"
+                round_notes.append("🎨 美術部：⚠️ 執行異常，主管排入下一輪重試")
             else:
                 missing_imgs = inspect_art()
                 if not missing_imgs:
                     art_pending = False
                     last_art_summary = ""
-                    dept_status["美術設計部"] = "✅ 全數場景插圖皆已繪製到齊"
+                    dept_status["美術設計部"] = "✅ 全數場景插圖皆已繪製到齊並通過完整度驗證"
                     round_notes.append("🎨 美術部：✅ 全數場景插圖皆已完工")
                 else:
-                    raw_art_err = f"尚缺 {len(missing_imgs)} 個場景插圖（{', '.join(missing_imgs)}），免費生圖 API 逾時或限流"
+                    raw_art_err = f"尚缺 {len(missing_imgs)} 個場景插圖（{', '.join(missing_imgs[:8])}），免費生圖 API 逾時或限流"
                     dept_status["美術設計部"] = f"⚠️ 尚缺 {len(missing_imgs)} 張插圖，補畫中"
                     last_art_summary = raw_art_err
                     round_notes.append(f"🎨 美術部：⚠️ 尚缺 {len(missing_imgs)} 張圖，主管督促退回補畫")
+        elif art_pending and dev_pending:
+            dept_status["美術設計部"] = "⏸️ 等待程式部與偵錯部定案後補圖"
 
         if not dev_pending and not art_pending:
             break
@@ -651,6 +773,17 @@ def run_pipeline():
             time.sleep(10)
 
     all_done = (not dev_pending) and (not art_pending)
+    unresolved = []
+    if dev_pending:
+        unresolved.append(f"程式／偵錯線：{last_dev_summary or '未通過偵錯'}")
+    if art_pending:
+        if dev_pending and not last_art_summary:
+            dept_status["美術設計部"] = "⏸️ 暫緩執行（等待程式與偵錯修復後補圖）"
+            last_art_summary = "因程式／偵錯線未通過，已暫緩執行美術補圖"
+        unresolved.append(f"美術線：{last_art_summary or '尚有缺圖'}")
+
+    write_pipeline_status(all_done, not dev_pending, not art_pending, unresolved)
+
     status_lines = [f"- **{dept}**：{st}" for dept, st in dept_status.items()]
     discussion_section = (
         "\n\n### 🧠 跨部門問題深入探討與解決紀錄\n" + "\n\n".join(discussion_logs)
@@ -663,14 +796,10 @@ def run_pipeline():
         next_step_note = "👉 **下一步**：系統正自動建立 Pull Request 並交由資安部體檢，稍後請董事長檢視 PR 審批合併。"
     else:
         headline = f"⚠️ **【AI 主管工作狀況總報告：部分項目達督導上限】Issue #{ISSUE_NUMBER}**"
-        unresolved = []
-        if dev_pending:
-            unresolved.append(f"- **程式／偵錯線**：{last_dev_summary}")
-        if art_pending:
-            unresolved.append(f"- **美術線**：{last_art_summary}")
+        unresolved_md = "\n".join(f"- **{item}**" for item in unresolved)
         next_step_note = (
-            "### 🚨 仍待解決摘要\n" + "\n".join(unresolved) +
-            "\n👉 **下一步**：若已有檔案變動將自動打包 PR 供審閱；若無檔案異動則不建立空白 PR。"
+            f"### 🚨 仍待解決摘要\n{unresolved_md}\n"
+            f"👉 **下一步**：若已有檔案變動將標記為 **Draft PR（草稿／待人工介入）** 供董事長審閱，請勿直接合併上線。"
         )
 
     full_report = (
@@ -687,8 +816,11 @@ def run_pipeline():
 def main():
     try:
         run_pipeline()
+    except SystemExit:
+        raise
     except Exception:
         err_trace = traceback.format_exc()[-1000:]
+        write_pipeline_status(False, False, False, ["督導管線發生未預期例外"])
         emergency_msg = (
             f"🚨 **【AI 主管系統異常緊急回報】Issue #{ISSUE_NUMBER}**\n"
             f"督導管線執行期間發生未預期例外：\n{format_code_block(err_trace, 'text')}"
