@@ -3,13 +3,7 @@ import os
 import re
 from llm_client import call_gemini
 
-ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
-ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
-PLAN_SPEC = os.environ.get("PLAN_SPEC", "").strip()
-FIX_HINT = os.environ.get("FIX_HINT", "").strip()
-
 ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
-# 強制相依寫檔順序：先資料 -> 再結構 -> 再樣式 -> 最後引擎邏輯，搭配滾動上下文徹底避免跨檔命名脫鉤
 WRITE_ORDER = ["data/story.json", "index.html", "style.css", "engine.js"]
 GUARDRAILS_PATH = "agents/coding_guardrails.md"
 
@@ -66,6 +60,19 @@ JSON_REPAIR_PROMPT = """
 """
 
 
+def read_text_from_file_or_env(file_env_key: str, fallback_env_key: str) -> str:
+    path = os.environ.get(file_env_key, "").strip()
+    if path and os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read().strip()
+            if content:
+                return content
+        except Exception:
+            pass
+    return os.environ.get(fallback_env_key, "").strip()
+
+
 def strip_code_fences(text: str) -> str:
     cleaned = text.strip()
     if cleaned.startswith("```"):
@@ -114,9 +121,39 @@ def load_current_files() -> str:
     return "\n\n".join(blocks)
 
 
-def build_context(current_codebase: str, guardrails: str, written_files: list[str] = None) -> str:
-    plan_section = f"\n【企劃部《遊戲企劃執行規格書》】：\n{PLAN_SPEC}\n" if PLAN_SPEC else ""
-    fix_section = f"\n【AI 主管跨部門會診修復對策（務必優先解決）】：\n{FIX_HINT}\n" if FIX_HINT else ""
+def snapshot_files() -> dict[str, str | None]:
+    backups: dict[str, str | None] = {}
+    for path in ALLOWED_FILES:
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as f:
+                backups[path] = f.read()
+        else:
+            backups[path] = None
+    return backups
+
+
+def restore_files(backups: dict[str, str | None], modified: list[str]):
+    for path in modified:
+        original = backups.get(path)
+        if original is None:
+            if os.path.exists(path):
+                os.remove(path)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(original)
+
+
+def build_context(
+    issue_title: str,
+    issue_body: str,
+    plan_spec: str,
+    fix_hint: str,
+    current_codebase: str,
+    guardrails: str,
+    written_files: list[str] = None,
+) -> str:
+    plan_section = f"\n【企劃部《遊戲企劃執行規格書》】：\n{plan_spec}\n" if plan_spec else ""
+    fix_section = f"\n【AI 主管跨部門會診修復對策（務必優先解決）】：\n{fix_hint}\n" if fix_hint else ""
     guardrail_section = f"\n【團隊前端開發防呆鐵律（必須嚴格遵守）】：\n{guardrails}\n" if guardrails else ""
     written_section = (
         f"\n【本輪剛寫入磁碟之最新檔案（下方原始碼已即時刷新，請嚴格對齊其中的 DOM ID 與 CSS Class）】：{written_files}\n"
@@ -124,19 +161,26 @@ def build_context(current_codebase: str, guardrails: str, written_files: list[st
         else ""
     )
     return (
-        f"【需求標題】：{ISSUE_TITLE}\n"
+        f"【需求標題】：{issue_title}\n"
         f"{plan_section}"
         f"{fix_section}"
         f"{guardrail_section}"
         f"{written_section}\n"
-        f"【原始背景紀錄】：\n{ISSUE_BODY}\n\n"
+        f"【原始背景紀錄】：\n{issue_body[:25000]}\n\n"
         f"【目前遊戲檔案現況（最新磁碟版本）】：\n{current_codebase}"
     )
 
 
 def main():
+    issue_title = os.environ.get("ISSUE_TITLE", "").strip()
+    issue_body = read_text_from_file_or_env("DISCUSSION_HISTORY_FILE", "ISSUE_BODY")
+    plan_spec = read_text_from_file_or_env("PLAN_SPEC_FILE", "PLAN_SPEC")
+    fix_hint = read_text_from_file_or_env("FIX_HINT_FILE", "FIX_HINT")
     guardrails = load_guardrails()
-    initial_context = build_context(load_current_files(), guardrails)
+
+    initial_context = build_context(
+        issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails
+    )
 
     plan_raw = call_gemini(
         contents=initial_context,
@@ -145,83 +189,88 @@ def main():
     )
     plan_data = json.loads(strip_code_fences(plan_raw))
     raw_targets = [f for f in plan_data.get("files_to_update", []) if f in ALLOWED_FILES]
-    # 強制依照相依順序寫檔（data/story.json -> index.html -> style.css -> engine.js）
     targets = [f for f in WRITE_ORDER if f in raw_targets]
     summary = plan_data.get("summary", "")
 
+    backups = snapshot_files()
     written = []
-    for path in targets:
-        print(f"[DEV] 正在單獨生成檔案（滾動上下文刷新中）：{path}...")
-        # 滾動上下文：每次寫檔前重讀磁碟最新內容，讓後寫檔案直接對齊剛寫完的新版檔案
-        latest_context = build_context(load_current_files(), guardrails, written)
-        file_prompt = f"目標修改檔案：{path}\n\n{latest_context}"
 
-        raw_content = call_gemini(
-            contents=file_prompt,
-            system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
-            json_mode=(path.endswith(".json")),
-        )
-        content = strip_code_fences(raw_content)
+    try:
+        for path in targets:
+            print(f"[DEV] 正在單獨生成檔案（滾動上下文刷新中）：{path}...")
+            latest_context = build_context(
+                issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails, written
+            )
+            file_prompt = f"目標修改檔案：{path}\n\n{latest_context}"
 
-        # 若為 JS/HTML，最多執行 3 次精準行號自檢與重寫，直到 0 違規
-        if path in ("engine.js", "index.html"):
-            for fix_try in range(1, 4):
-                violations = find_forbidden_lines(content)
-                if not violations:
-                    break
-                violation_report = "\n".join(violations)
-                print(f"[DEV] {path} 第 {fix_try} 次資安自檢發現違規：\n{violation_report}")
-                retry_prompt = (
-                    f"以下 {path} 程式碼在指定行號仍包含資安禁止語法，請逐一改寫或刪除這些行（連註解也不可保留該關鍵字），"
-                    f"並輸出完整乾淨的 {path} 原始碼（不可省略任何函式）：\n\n【違規明細】：\n{violation_report}\n\n【待修正完整程式碼】：\n{content}"
-                )
-                content = strip_code_fences(
-                    call_gemini(
-                        contents=retry_prompt,
-                        system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
-                        json_mode=False,
+            raw_content = call_gemini(
+                contents=file_prompt,
+                system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
+                json_mode=(path.endswith(".json")),
+            )
+            content = strip_code_fences(raw_content)
+
+            if path in ("engine.js", "index.html"):
+                for fix_try in range(1, 4):
+                    violations = find_forbidden_lines(content)
+                    if not violations:
+                        break
+                    violation_report = "\n".join(violations)
+                    print(f"[DEV] {path} 第 {fix_try} 次資安自檢發現違規：\n{violation_report}")
+                    retry_prompt = (
+                        f"以下 {path} 程式碼在指定行號仍包含資安禁止語法，請逐一改寫或刪除這些行（連註解也不可保留該關鍵字），"
+                        f"並輸出完整乾淨的 {path} 原始碼（不可省略任何函式）：\n\n【違規明細】：\n{violation_report}\n\n【待修正完整程式碼】：\n{content}"
                     )
-                )
-
-            remaining = find_forbidden_lines(content)
-            if remaining:
-                raise RuntimeError(f"{path} 經 3 次自檢重寫仍含資安違規：{'; '.join(remaining)}")
-
-        # 若為 JSON 檔，同時驗證語法合法性與 {"scenes": {...}} 結構規範
-        if path.endswith(".json"):
-            try:
-                parsed = json.loads(content)
-                schema_err = validate_story_schema(parsed)
-                if schema_err:
-                    raise ValueError(schema_err)
-            except Exception as je:
-                print(f"[DEV] {path} 驗證異常（{je}），啟動結構與語法自動修復...")
-                repaired = strip_code_fences(
-                    call_gemini(
-                        contents=f"錯誤原因：{je}\n\n待修復內容：\n{content}",
-                        system_instruction=JSON_REPAIR_PROMPT,
-                        json_mode=True,
+                    content = strip_code_fences(
+                        call_gemini(
+                            contents=retry_prompt,
+                            system_instruction=SINGLE_FILE_PROMPT.format(target_file=path),
+                            json_mode=False,
+                        )
                     )
-                )
-                parsed = json.loads(repaired)
-                schema_err = validate_story_schema(parsed)
-                if schema_err:
-                    raise RuntimeError(f"{path} 經自動修復後仍不符合結構規範：{schema_err}")
-            content = json.dumps(parsed, ensure_ascii=False, indent=2)
 
-        # 寫入磁碟前防截斷護欄：若原檔 >= 80 行且新檔低於原檔 60%，直接阻擋覆寫
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as old_f:
-                old_lines = len(old_f.read().splitlines())
-            new_lines = len(content.splitlines())
-            if old_lines >= 80 and new_lines < int(old_lines * 0.6):
-                raise RuntimeError(
-                    f"{path} 疑似被截斷或只輸出局部片段（原 {old_lines} 行 → 新 {new_lines} 行），已阻擋覆寫！"
-                )
+                remaining = find_forbidden_lines(content)
+                if remaining:
+                    raise RuntimeError(f"{path} 經 3 次自檢重寫仍含資安違規：{'; '.join(remaining)}")
 
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(content)
-        written.append(path)
+            if path.endswith(".json"):
+                try:
+                    parsed = json.loads(content)
+                    schema_err = validate_story_schema(parsed)
+                    if schema_err:
+                        raise ValueError(schema_err)
+                except Exception as je:
+                    print(f"[DEV] {path} 驗證異常（{je}），啟動結構與語法自動修復...")
+                    repaired = strip_code_fences(
+                        call_gemini(
+                            contents=f"錯誤原因：{je}\n\n待修復內容：\n{content}",
+                            system_instruction=JSON_REPAIR_PROMPT,
+                            json_mode=True,
+                        )
+                    )
+                    parsed = json.loads(repaired)
+                    schema_err = validate_story_schema(parsed)
+                    if schema_err:
+                        raise RuntimeError(f"{path} 經自動修復後仍不符合結構規範：{schema_err}")
+                content = json.dumps(parsed, ensure_ascii=False, indent=2)
+
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as old_f:
+                    old_lines = len(old_f.read().splitlines())
+                new_lines = len(content.splitlines())
+                if old_lines >= 80 and new_lines < int(old_lines * 0.6):
+                    raise RuntimeError(
+                        f"{path} 疑似被截斷或只輸出局部片段（原 {old_lines} 行 → 新 {new_lines} 行），已阻擋覆寫！"
+                    )
+
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            written.append(path)
+    except Exception:
+        if written:
+            print(f"[DEV] 寫檔中途異常，自動還原已修改檔案（Rollback）：{written}")
+            restore_files(backups, written)
+        raise
 
     print(f"程式設計部完成更新：{summary}，已寫入檔案（依序）：{written}")
 
