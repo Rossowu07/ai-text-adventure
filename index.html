@@ -68,6 +68,19 @@
       </div>
     </section>
 
+    <!-- 新增：心法系統操作面板 -->
+    <div id="mind-method-panel" class="mind-method-panel" aria-label="內力心法切換面板">
+      <div class="mind-method-header">
+        <span class="mind-method-label">當前心法：</span>
+        <span id="current-mind-name" class="current-mind-name">太極玄功 (防禦反擊)</span>
+      </div>
+      <div class="mind-method-buttons">
+        <button id="btn-mind-taiji" class="btn-mind-tab active" type="button" data-mind="taiji">太極</button>
+        <button id="btn-mind-yang" class="btn-mind-tab" type="button" data-mind="pure_yang">純陽</button>
+        <button id="btn-mind-yijin" class="btn-mind-tab" type="button" data-mind="yijin">易筋</button>
+      </div>
+    </div>
+
     <!-- 場景與敵人立繪 -->
     <section class="scene-visual">
       <img id="scene-image" alt="戰鬥場景插圖" class="hidden" />
@@ -120,7 +133,7 @@
     <!-- 互動彈跳層 -->
     <div id="modal-overlay" class="modal-overlay hidden">
       <div class="modal-content parchment-theme">
-        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉視窗">✖</button>
+        <button id="modal-close-btn" class="modal-close-btn hidden" type="button" aria-label="關閉視窗">✖</button>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-options" class="modal-options"></div>

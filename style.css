@@ -232,6 +232,47 @@ body {
 .combat-versus { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .vs-badge { font-weight: 900; font-style: italic; color: var(--accent-gold); font-size: 1.15rem; }
 
+.mind-method-panel {
+  background: #11141c;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border-color);
+  position: relative;
+}
+
+.mind-method-header {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.current-mind-name {
+  color: var(--text-main);
+  font-weight: bold;
+}
+
+.mind-method-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-mind-tab {
+  background: var(--btn-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  flex: 1;
+}
+
+.btn-mind-tab.active {
+  background: var(--accent-gold);
+  color: var(--bg-dark);
+  font-weight: bold;
+  border-color: var(--accent-gold);
+}
+
 .scene-visual {
   width: 100%;
   height: 240px;
@@ -449,7 +490,6 @@ body {
 
 .matrix-container { padding: 12px 18px 20px; background-color: #0e1017; }
 
-/* CSS 變數聯動動態網格規格 */
 .matrix-grid {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), 1fr);
@@ -461,7 +501,6 @@ body {
   touch-action: none;
 }
 
-/* 宣紙石碑風格格子外觀 */
 .matrix-tile, .char-cell {
   position: relative;
   aspect-ratio: 1 / 1;
@@ -479,7 +518,6 @@ body {
   font-size: 1.6rem;
 }
 
-/* 依網格大小自適應字級與圓角 */
 [data-grid-size="4"] .matrix-tile, [data-grid-size="4"] .char-cell { font-size: 1.6rem; border-radius: 8px; }
 [data-grid-size="5"] .matrix-tile, [data-grid-size="5"] .char-cell { font-size: 1.4rem; border-radius: 6px; }
 [data-grid-size="6"] .matrix-tile, [data-grid-size="6"] .char-cell { font-size: 1.25rem; border-radius: 5px; }
@@ -490,23 +528,12 @@ body {
   border-radius: 4px;
 }
 
-/* 選取與劍意漸層狀態 */
 .matrix-tile.selected, .char-cell.selected {
   background: linear-gradient(135deg, #1b3a5c 0%, #2e6296 100%);
   border-color: #64b5f6;
   color: #ffffff;
   box-shadow: 0 0 10px rgba(76, 143, 217, 0.8);
   transform: scale(0.95);
-}
-
-.matrix-tile.flip-hide {
-  transform: rotateY(90deg) scale(0.95);
-  opacity: 0.2;
-}
-
-.matrix-tile.flip-show {
-  transform: rotateY(0deg) scale(1);
-  opacity: 1;
 }
 
 .matrix-tile.adjacent-guide {
@@ -530,7 +557,6 @@ body {
   color: #ff8888 !important;
 }
 
-/* 黑霧格遮蔽效果 */
 .grid-tile.mist-covered,
 .matrix-tile.mist-covered {
   background: radial-gradient(circle, #2a2c36 0%, #10121a 100%) !important;
@@ -539,7 +565,6 @@ body {
   text-shadow: 0 0 5px rgba(255, 255, 255, 0.2);
 }
 
-/* 互動彈跳層 */
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; width: 100%; height: 100%;
@@ -563,7 +588,6 @@ body {
   overflow-y: auto;
 }
 
-/* 關閉按鈕 */
 .modal-close-btn {
   position: absolute;
   top: 12px;
@@ -583,7 +607,6 @@ body {
   color: var(--accent-red);
 }
 
-/* 彈窗內容文字高對比修正 */
 .modal-content.parchment-theme {
   background-color: var(--parchment-bg);
   border: 4px double var(--parchment-border);
@@ -606,9 +629,8 @@ body {
   line-height: 1.5;
 }
 
-/* 任務卡容器與印章定位修正 */
 .parchment-task-card {
-  position: relative; /* 核心修正：防止蓋住 ✖ 鈕 */
+  position: relative;
   background: rgba(255, 255, 255, 0.35);
   border: 1px dashed var(--parchment-border);
   border-radius: 6px;
@@ -645,7 +667,6 @@ body {
   gap: 8px;
 }
 
-/* 硃砂領取印章 */
 .stamp-claimed {
   position: absolute;
   top: 6px;
@@ -661,7 +682,6 @@ body {
   opacity: 0.85;
 }
 
-/* 最終獎勵區塊 */
 .final-reward-box {
   background: rgba(212, 175, 55, 0.15);
   border: 1px solid #b8860b;
@@ -688,4 +708,8 @@ body {
 .active {
   border-color: var(--accent-gold, #d4af37);
   box-shadow: 0 0 10px rgba(212, 175, 55, 0.65);
+}
+
+.blue {
+  color: var(--accent-blue, #4c8fd9);
 }

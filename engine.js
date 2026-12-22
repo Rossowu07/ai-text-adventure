@@ -1,3 +1,5 @@
+let currentMindMethod = "taiji";
+let mindMethodExp = { taiji: 0, pure_yang: 0, yijin: 0 };
 const ELEMENT_META = {
   water: { label: "水", climate: "行雲流水", icon: "💧", desc: "水屬性成語威能提升 50%" },
   fire: { label: "火", climate: "烈火燎原", icon: "🔥", desc: "火屬性成語威能提升 50%" },
@@ -312,6 +314,12 @@ let elModalTitle;
 let elModalDesc;
 let elModalOptions;
 
+let elMindPanel;
+let elCurrentMindName;
+let elBtnMindTaiji;
+let elBtnMindYang;
+let elBtnMindYijin;
+
 function initDomRefs() {
   elAlertOverlay = document.getElementById("alert-overlay");
   elStageTitle = document.getElementById("dungeon-stage-title");
@@ -345,6 +353,12 @@ function initDomRefs() {
   elModalTitle = document.getElementById("modal-title");
   elModalDesc = document.getElementById("modal-desc");
   elModalOptions = document.getElementById("modal-options");
+
+  elMindPanel = document.getElementById("mind-method-panel");
+  elCurrentMindName = document.getElementById("current-mind-name");
+  elBtnMindTaiji = document.getElementById("btn-mind-taiji");
+  elBtnMindYang = document.getElementById("btn-mind-yang");
+  elBtnMindYijin = document.getElementById("btn-mind-yijin");
 
   if (elModalOverlay) {
     elModalContent = elModalOverlay.querySelector(".modal-content");
@@ -513,9 +527,7 @@ function updateSceneImage(scene) {
 
 function updateActionLog(message, cssClass) {
   if (!elActionLog) return;
-  while (elActionLog.firstChild) {
-    elActionLog.removeChild(elActionLog.firstChild);
-  }
+  elActionLog.replaceChildren();
   const span = document.createElement("span");
   span.textContent = message;
   if (cssClass) span.className = cssClass;
@@ -629,6 +641,34 @@ function updateElementVisuals(element) {
   if (elSlotsWrapper) {
     elSlotsWrapper.classList.remove("metal", "wood", "water", "fire", "earth");
     elSlotsWrapper.classList.add(element);
+  }
+}
+
+function updateMindMethodUI() {
+  if (!elCurrentMindName) return;
+  if (currentMindMethod === "taiji") {
+    elCurrentMindName.textContent = "太極玄功 (防禦反擊)";
+    if (elBtnMindTaiji) elBtnMindTaiji.classList.add("active");
+    if (elBtnMindYang) elBtnMindYang.classList.remove("active");
+    if (elBtnMindYijin) elBtnMindYijin.classList.remove("active");
+  } else if (currentMindMethod === "pure_yang") {
+    elCurrentMindName.textContent = "純陽烈火功 (爆發增傷)";
+    if (elBtnMindTaiji) elBtnMindTaiji.classList.remove("active");
+    if (elBtnMindYang) elBtnMindYang.classList.add("active");
+    if (elBtnMindYijin) elBtnMindYijin.classList.remove("active");
+  } else if (currentMindMethod === "yijin") {
+    elCurrentMindName.textContent = "易筋洗髓經 (內力續航)";
+    if (elBtnMindTaiji) elBtnMindTaiji.classList.remove("active");
+    if (elBtnMindYang) elBtnMindYang.classList.remove("active");
+    if (elBtnMindYijin) elBtnMindYijin.classList.add("active");
+  }
+}
+
+function setMindMethod(method) {
+  if (method === "taiji" || method === "pure_yang" || method === "yijin") {
+    currentMindMethod = method;
+    updateMindMethodUI();
+    updateActionLog(`已切換心法為：${elCurrentMindName.textContent}`);
   }
 }
 
@@ -856,9 +896,7 @@ function renderGridBoard(matrix) {
   gridMatrix = matrix;
   if (!elMatrixGrid) return;
 
-  while (elMatrixGrid.firstChild) {
-    elMatrixGrid.removeChild(elMatrixGrid.firstChild);
-  }
+  elMatrixGrid.replaceChildren();
 
   const gridSize = matrix.length;
   elMatrixGrid.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
@@ -1029,9 +1067,28 @@ function verifySelection() {
     }
 
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
+      if (currentMindMethod === "pure_yang" && playerCombo >= 3) {
+        damage = Math.round(damage * 1.8 * 1.35 * 1.1);
+      } else {
+        damage = Math.round(damage * 1.8);
+      }
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
+    }
+
+    if (playerCombo >= 3) {
+      if (currentMindMethod === "taiji") {
+        const reflectDmg = Math.round(damage * 0.25);
+        enemyHp = Math.max(0, enemyHp - reflectDmg);
+        playerMana = Math.min(100, playerMana + 10);
+        updateActionLog(`【太極被動】氣盾護體！反彈敵方受擊之 25% 傷害（${reflectDmg}點）並恢復 10 點內力！`);
+      } else if (currentMindMethod === "pure_yang") {
+        updateActionLog(`【純陽被動】烈陽爆發！成語破陣威能額外提升 35%！`);
+        damage = Math.round(damage * 1.35);
+      } else if (currentMindMethod === "yijin") {
+        playerMana = Math.min(100, playerMana + 15);
+        updateActionLog(`【易筋被動】周天運氣！立即恢復 15% 內力值，氣血穩固！`);
+      }
     }
 
     enemyHp = Math.max(0, enemyHp - damage);
@@ -1051,9 +1108,23 @@ function verifySelection() {
     }
 
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
+      if (currentMindMethod === "pure_yang" && playerCombo >= 3) {
+        damage = Math.round(damage * 1.8 * 1.35);
+      } else {
+        damage = Math.round(damage * 1.8);
+      }
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
+    }
+
+    if (playerCombo >= 3) {
+      if (currentMindMethod === "taiji") {
+        const reflectDmg = Math.round(damage * 0.25);
+        enemyHp = Math.max(0, enemyHp - reflectDmg);
+        playerMana = Math.min(100, playerMana + 10);
+      } else if (currentMindMethod === "yijin") {
+        playerMana = Math.min(100, playerMana + 15);
+      }
     }
 
     enemyHp = Math.max(0, enemyHp - damage);
@@ -1070,9 +1141,23 @@ function verifySelection() {
     }
 
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
+      if (currentMindMethod === "pure_yang" && playerCombo >= 3) {
+        damage = Math.round(damage * 1.8 * 1.35);
+      } else {
+        damage = Math.round(damage * 1.8);
+      }
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
+    }
+
+    if (playerCombo >= 3) {
+      if (currentMindMethod === "taiji") {
+        const reflectDmg = Math.round(damage * 0.25);
+        enemyHp = Math.max(0, enemyHp - reflectDmg);
+        playerMana = Math.min(100, playerMana + 10);
+      } else if (currentMindMethod === "yijin") {
+        playerMana = Math.min(100, playerMana + 15);
+      }
     }
 
     enemyHp = Math.max(0, enemyHp - damage);
@@ -1171,11 +1256,15 @@ function useUltimate() {
     updateActionLog("絕學已在蓄勢狀態，下一次招式威能提升為 180%（1.8 倍傷害）！", "log-elem-fire");
     return;
   }
-  if (playerMana < 50) {
-    updateActionLog("內力不足 50%，無法凝聚絕學。");
+  let cost = 50;
+  if (currentMindMethod === "pure_yang" && playerCombo >= 3) {
+    cost = Math.round(50 * 0.9);
+  }
+  if (playerMana < cost) {
+    updateActionLog(`內力不足 ${cost}%，無法凝聚絕學。`);
     return;
   }
-  playerMana -= 50;
+  playerMana -= cost;
   isUltimateReady = true;
   notifyTaskProgress("use_tactics", 1);
   updateStatusUI();
@@ -1202,9 +1291,7 @@ function showModal(title, desc, options) {
   elModalDesc.style.marginBottom = "16px";
   elModalDesc.style.color = "";
 
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
+  elModalOptions.replaceChildren();
   elModalOptions.style.display = "flex";
   elModalOptions.style.flexDirection = "column";
   elModalOptions.style.gap = "8px";
@@ -1445,9 +1532,7 @@ function renderPatrolModal() {
   elModalDesc.style.color = "";
   elModalDesc.style.marginBottom = "";
 
-  while (elModalOptions.firstChild) {
-    elModalOptions.removeChild(elModalOptions.firstChild);
-  }
+  elModalOptions.replaceChildren();
   elModalOptions.style.display = "block";
 
   pSys.tasks.forEach(task => {
@@ -1644,6 +1729,17 @@ function bindEvents() {
       }
     });
   }
+
+  if (elBtnMindTaiji) {
+    elBtnMindTaiji.addEventListener("click", () => setMindMethod("taiji"));
+  }
+  if (elBtnMindYang) {
+    elBtnMindYang.addEventListener("click", () => setMindMethod("pure_yang"));
+  }
+  if (elBtnMindYijin) {
+    elBtnMindYijin.addEventListener("click", () => setMindMethod("yijin"));
+  }
+
   if (elSlotsWrapper) {
     const slotBoxes = elSlotsWrapper.querySelectorAll(".slot-box");
     slotBoxes.forEach((box, idx) => {
@@ -1708,6 +1804,7 @@ async function initGame() {
   await loadStoryData();
   loadPatrolProgress();
   updatePatrolBanner();
+  updateMindMethodUI();
   startStage(0);
 }
 
