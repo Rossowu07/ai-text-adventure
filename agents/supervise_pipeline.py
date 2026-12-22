@@ -14,7 +14,7 @@ ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
 ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 NEEDS_DEV = os.environ.get("NEEDS_DEV", "false") == "true"
 NEEDS_ART = os.environ.get("NEEDS_ART", "false") == "true"
-MAX_ROUNDS = 3
+MAX_ROUNDS = 5
 SCRIPT_TIMEOUT_SEC = 600
 
 DISCUSSION_HISTORY_PATH = "/tmp/discussion_history.txt"
