@@ -90,7 +90,7 @@ def build_image_prompt(title: str, text: str) -> str:
 def download_pollinations_image(prompt: str, save_path: str, seed: int) -> bool:
     encoded = urllib.parse.quote(prompt, safe="")
     url = (
-        f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){encoded}"
+        f"https://image.pollinations.ai/prompt/{encoded}"
         f"?width=1024&height=576&nologo=true&seed={seed}"
     )
     headers = {"User-Agent": "AI-Wuxia-Art-Agent/2.1"}
