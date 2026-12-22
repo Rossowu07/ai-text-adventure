@@ -133,18 +133,19 @@ def check_contrast(page, selectors: list[str], context_label: str, bugs: list[st
                 )
 
 
-def run_e2e_checks() -> list[str]:
+def run_e2e_checks() -> tuple[list[str], list[str]]:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         if REQUIRE_BROWSER_E2E:
-            return ["[瀏覽器實測環境異常] 缺少 playwright 套件，請確認 requirements.txt 與安裝步驟"]
+            return ["[瀏覽器實測環境異常] 缺少 playwright 套件，請確認 requirements.txt 與安裝步驟"], []
         print("E2E_SKIPPED: 本機環境未安裝 playwright，略過無頭瀏覽器實測。")
-        return []
+        return [], []
 
     repo_root = os.getcwd()
     server, base_url = start_local_server(repo_root)
     bugs = []
+    warnings = []
     page_errors = []
     console_errors = []
     bad_responses = []
@@ -182,7 +183,6 @@ def run_e2e_checks() -> list[str]:
                 rel = parsed.path.lstrip("/")
                 if rel == "favicon.ico":
                     return
-                # 美術部在偵錯部之後才補畫新場景圖，尚未生成的圖檔不視為前端程式 Bug
                 if rel.startswith("assets/scenes/") and not os.path.exists(os.path.join(repo_root, rel)):
                     return
                 bad_responses.append(f"HTTP {resp.status}: /{rel}")
@@ -211,56 +211,44 @@ def run_e2e_checks() -> list[str]:
             if scene_src is None or not scene_src.strip():
                 bugs.append("[瀏覽器實測／戰場立繪] #scene-image 缺少或未成功寫入 src 屬性")
 
-            # 測試 2：逐格點擊選字、點末格退選與斜角攔截（防 PR #40 點擊互洗 Bug）
+            # 測試 2：逐格點擊選字、點末格退選與斜角攔截
             if (0, 0) in tiles and (0, 1) in tiles and (1, 1) in tiles:
                 t00, t01, t11 = tiles[(0, 0)], tiles[(0, 1)], tiles[(1, 1)]
                 page.mouse.click(t00["x"], t00["y"])
                 page.wait_for_timeout(100)
-                cnt1 = count_selected_tiles(page)
-                if cnt1 != 1:
-                    bugs.append(f"[瀏覽器實測／點擊選字] 點擊第 1 格 (0,0) 後已選格數為 {cnt1}（預期 1）")
+                if count_selected_tiles(page) != 1:
+                    bugs.append("[瀏覽器實測／點擊選字] 點擊第 1 格 (0,0) 後已選格數非 1")
 
                 page.mouse.click(t01["x"], t01["y"])
                 page.wait_for_timeout(100)
-                cnt2 = count_selected_tiles(page)
-                if cnt2 != 2:
+                if count_selected_tiles(page) != 2:
                     bugs.append(
-                        f"[瀏覽器實測／點擊選字衝突] 接著點擊相鄰第 2 格 (0,1) 後已選格數為 {cnt2}（預期 2），"
-                        f"疑似 pointerdown 誤觸發 clearSelection() 洗掉前格"
+                        "[瀏覽器實測／點擊選字衝突] 接著點擊相鄰第 2 格 (0,1) 後已選格數非 2，疑似 pointerdown 誤清選字"
                     )
 
-                # 點擊最後選中格應退回 1 格
                 page.mouse.click(t01["x"], t01["y"])
                 page.wait_for_timeout(100)
-                cnt_back = count_selected_tiles(page)
-                if cnt_back != 1:
-                    bugs.append(f"[瀏覽器實測／退選機制] 重點最後選中格 (0,1) 後已選格數為 {cnt_back}（預期退回 1）")
+                if count_selected_tiles(page) != 1:
+                    bugs.append("[瀏覽器實測／退選機制] 重點最後選中格 (0,1) 後未正確退回 1 格")
 
-                # 點擊斜角格 (1,1) 應被四向規則攔截且不拋出錯誤
                 page.mouse.click(t11["x"], t11["y"])
                 page.wait_for_timeout(100)
-                cnt_diag = count_selected_tiles(page)
-                if cnt_diag != 1:
-                    bugs.append(
-                        f"[瀏覽器實測／四向移動規則] 從 (0,0) 點擊斜角 (1,1) 後已選格數變為 {cnt_diag}（預期攔截維持 1）"
-                    )
+                if count_selected_tiles(page) != 1:
+                    bugs.append("[瀏覽器實測／四向移動規則] 從 (0,0) 點擊斜角 (1,1) 未遭攔截")
 
                 reset_selection(page)
 
-            # 測試 3：一筆滑動拖曳＋同格微移去重（防 PR #40 拖曳閃爍自我取消 Bug）
+            # 測試 3：一筆滑動拖曳＋同格微移去重
             if (0, 0) in tiles and (0, 1) in tiles and (0, 2) in tiles:
                 t00, t01, t02 = tiles[(0, 0)], tiles[(0, 1)], tiles[(0, 2)]
                 page.mouse.move(t00["x"], t00["y"])
                 page.mouse.down()
                 page.wait_for_timeout(60)
-                # 同格微移 3px，測試 lastHoverKey 是否正確去重
                 page.mouse.move(t00["x"] + 3, t00["y"] + 2, steps=2)
                 page.wait_for_timeout(60)
-                cnt_jitter = count_selected_tiles(page)
-                if cnt_jitter != 1:
+                if count_selected_tiles(page) != 1:
                     bugs.append(
-                        f"[瀏覽器實測／拖曳同格去重] 按住 (0,0) 微移 3px 後已選格數變為 {cnt_jitter}（預期維持 1），"
-                        f"疑似 pointermove 缺少 lastHoverKey 去重導致反覆自我取消"
+                        "[瀏覽器實測／拖曳同格去重] 按住 (0,0) 微移 3px 後取消選取，疑似 pointermove 缺少 lastHoverKey 去重"
                     )
 
                 page.mouse.move(t01["x"], t01["y"], steps=5)
@@ -269,13 +257,13 @@ def run_e2e_checks() -> list[str]:
                 page.wait_for_timeout(60)
                 page.mouse.up()
                 page.wait_for_timeout(120)
-                cnt_drag = count_selected_tiles(page)
-                if cnt_drag < 3:
-                    bugs.append(f"[瀏覽器實測／滑動拖曳] 一筆拖曳 (0,0)->(0,1)->(0,2) 後僅選中 {cnt_drag} 格（預期 3 格）")
+                if count_selected_tiles(page) < 3:
+                    bugs.append("[瀏覽器實測／滑動拖曳] 一筆拖曳 (0,0)->(0,1)->(0,2) 後未成功選滿 3 格")
 
                 reset_selection(page)
 
-            # 測試 4：巡檢書卷彈窗（關閉鈕、字色對比與印章防重疊）
+            # 測試 4：巡檢書卷彈窗（關閉鈕、字色對比、卡片定位基準必檢與印章防重疊）
+            bounty_entered = False
             patrol_banner = page.locator("#patrol-banner")
             if patrol_banner.count() > 0 and patrol_banner.first.is_visible():
                 patrol_banner.first.click()
@@ -283,7 +271,7 @@ def run_e2e_checks() -> list[str]:
 
                 close_btn = page.locator("#modal-close-btn")
                 if close_btn.count() > 0 and not close_btn.first.is_visible():
-                    bugs.append("[瀏覽器實測／巡檢書卷] 開啟六扇門巡檢令彈窗後 #modal-close-btn 未顯示，玩家無法關閉視窗")
+                    bugs.append("[瀏覽器實測／巡檢書卷] 開啟六扇門巡檢令彈窗後 #modal-close-btn 未顯示")
 
                 check_contrast(
                     page,
@@ -292,14 +280,32 @@ def run_e2e_checks() -> list[str]:
                     bugs,
                 )
 
+                # 無論是否已領獎，必檢每張任務卡的 position 非 static，根絕 .stamp-claimed 飛出卡片蓋住 ✖
+                bad_card_pos = page.evaluate(
+                    """() => {
+                      const bad = [];
+                      const cards = document.querySelectorAll('.parchment-task-card');
+                      cards.forEach((el, idx) => {
+                        const pos = getComputedStyle(el).position;
+                        if (pos === 'static') bad.push(`第 ${idx + 1} 張（position: static）`);
+                      });
+                      return bad;
+                    }"""
+                )
+                if bad_card_pos:
+                    bugs.append(
+                        f"[瀏覽器實測／印章定位基準缺失] .parchment-task-card 缺少 position: relative（{', '.join(bad_card_pos)}），"
+                        f"領獎後 .stamp-claimed 會偏移蓋住右上角 #modal-close-btn"
+                    )
+
                 overlap = page.evaluate(
                     """() => {
                       const btn = document.getElementById('modal-close-btn');
-                      if (!btn) return null;
+                      if (!btn) return false;
                       const bst = getComputedStyle(btn);
-                      if (bst.display === 'none' || bst.visibility === 'hidden') return null;
+                      if (bst.display === 'none' || bst.visibility === 'hidden') return false;
                       const br = btn.getBoundingClientRect();
-                      if (br.width === 0 || br.height === 0) return null;
+                      if (br.width === 0 || br.height === 0) return false;
                       for (const st of document.querySelectorAll('.stamp-claimed')) {
                         const sst = getComputedStyle(st);
                         if (sst.display === 'none' || sst.visibility === 'hidden') continue;
@@ -313,11 +319,15 @@ def run_e2e_checks() -> list[str]:
                     }"""
                 )
                 if overlap:
-                    bugs.append(
-                        "[瀏覽器實測／排版重疊] .stamp-claimed 與 #modal-close-btn 發生重疊，請確認 .parchment-task-card 已設定 position: relative"
-                    )
+                    bugs.append("[瀏覽器實測／排版重疊] .stamp-claimed 與 #modal-close-btn 發生邊界重疊")
 
-                if close_btn.count() > 0 and close_btn.first.is_visible():
+                # 順手嘗試從書卷按鈕進入特別通緝關（供測試 6 使用，不依賴全域函式）
+                bounty_btn = page.locator("button:has-text('前往緝拿'), button:has-text('通緝')")
+                if bounty_btn.count() > 0 and bounty_btn.first.is_visible():
+                    bounty_btn.first.click()
+                    page.wait_for_timeout(350)
+                    bounty_entered = True
+                elif close_btn.count() > 0 and close_btn.first.is_visible():
                     close_btn.first.click()
                     page.wait_for_timeout(200)
 
@@ -338,21 +348,29 @@ def run_e2e_checks() -> list[str]:
                 close_btn = page.locator("#modal-close-btn")
                 if close_btn.count() > 0 and close_btn.first.is_visible():
                     bugs.append(
-                        "[瀏覽器實測／彈窗死鎖風險] 強制結算視窗 showModal() 未隱藏 #modal-close-btn，玩家點擊 ✖ 會導致戰場卡死"
+                        "[瀏覽器實測／彈窗死鎖風險] 強制結算視窗 showModal() 未隱藏 #modal-close-btn，點擊 ✖ 會導致戰場卡死"
                     )
 
                 check_contrast(page, [".modal-desc"], "一般強制結算彈窗", bugs)
 
                 page.evaluate("() => { if (typeof closeModal === 'function') closeModal(); }")
                 page.wait_for_timeout(150)
+            else:
+                warnings.append("未於全域偵測到 showModal()，已略過強制結算彈窗自動驗證")
 
-            # 測試 6：黑霧格點選揭字（若存在特別通緝入口函式且產生黑霧格則自動實測）
-            has_bounty = page.evaluate(
-                "() => typeof startBountyFight === 'function' && startBountyFight.length === 0"
-            )
-            if has_bounty:
-                page.evaluate("() => startBountyFight()")
-                page.wait_for_timeout(350)
+            # 測試 6：黑霧格點選揭字（優先承接按鈕進入的通緝關，否則退回呼叫 startBountyFight）
+            if not bounty_entered:
+                has_bounty_fn = page.evaluate(
+                    "() => typeof startBountyFight === 'function' && startBountyFight.length === 0"
+                )
+                if has_bounty_fn:
+                    page.evaluate("() => startBountyFight()")
+                    page.wait_for_timeout(350)
+                    bounty_entered = True
+                else:
+                    warnings.append("未偵測到通緝關入口按鈕或 startBountyFight()，已略過黑霧格揭字測試")
+
+            if bounty_entered:
                 mist_info = page.evaluate(
                     """() => {
                       const el = document.querySelector('#matrix-grid .matrix-tile.mist-covered');
@@ -395,6 +413,8 @@ def run_e2e_checks() -> list[str]:
                             f"[瀏覽器實測／黑霧揭字失效] 點選黑霧格 ({mist_info['r']},{mist_info['c']}) 後仍未揭開真實字元"
                             f"（狀態：{after_mist}），請確認 renderGridBoard() 在 tile.selected 為 true 時移除 mist-covered"
                         )
+                else:
+                    warnings.append("進入通緝關後盤面未出現 .mist-covered 黑霧格，未驗證揭字行為")
 
             browser.close()
     finally:
@@ -408,15 +428,17 @@ def run_e2e_checks() -> list[str]:
     for err in bad_responses:
         bugs.append(f"[瀏覽器實測／資源載入失敗] {err}")
 
-    return bugs
+    return bugs, warnings
 
 
 def main():
-    bugs = run_e2e_checks()
+    bugs, warnings = run_e2e_checks()
+    for w in warnings:
+        print(f"[E2E_WARN] {w}")
     if bugs:
         print("E2E_FAILED: " + " || ".join(bugs))
         raise SystemExit(1)
-    print("E2E_PASSED: 無頭瀏覽器 6 項真跑互動、排版對比與防死鎖測試全數通過。")
+    print("E2E_PASSED: 無頭瀏覽器 6 項真跑互動、定位基準、對比度與防死鎖測試全數通過。")
 
 
 if __name__ == "__main__":
