@@ -680,3 +680,12 @@ body {
 }
 
 .hidden { display: none !important; }
+.log-elem-gold {
+  color: #ffd700;
+  font-weight: bold;
+}
+
+.active {
+  border-color: var(--accent-gold, #d4af37);
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.65);
+}
