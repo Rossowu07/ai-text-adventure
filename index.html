@@ -21,6 +21,12 @@
           </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
+
+        <!-- 特別通緝 45 秒極限燃燒倒數條父容器 (規格 2.1) -->
+        <div id="fuse-timer-wrap" class="fuse-timer-wrap hidden">
+          <div id="fuse-progress-bar" class="fuse-progress-fill"></div>
+        </div>
+
         <!-- 六扇門巡檢令入口 -->
         <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0" aria-label="開啟六扇門巡檢面板">
           【六扇門巡檢令：待發 (0/3)】
@@ -39,7 +45,11 @@
     <section class="combatant-panel" aria-label="雙方狀態">
       <div class="combatant-card player-card">
         <div class="combatant-meta">
-          <span class="unit-name">俠客（我方）</span>
+          <span class="unit-name">
+            俠客（我方）
+            <!-- 俠客名字後方御賜金牌常駐標籤 (規格 2.1) -->
+            <span id="player-badge-gold" class="badge-gold hidden" title="六扇門御賜：全傷害永久 +20%">🎖️金牌捕快</span>
+          </span>
           <span class="unit-val" id="player-hp-text">100 / 100</span>
         </div>
         <div class="gauge-bar hp-bar"><div id="player-hp-bar" class="gauge-fill hp-fill" style="width: 100%;"></div></div>
@@ -78,12 +88,14 @@
 
     <!-- 戰況戰報與雙戰術操作 -->
     <section class="story-panel">
-      <!-- 上層：五行氣勁天候指示條 -->
+      <!-- 上層：五行氣勁天候指示區調整，包含羅盤指示符 (規格 2.1) -->
       <div class="element-climate-bar">
         <div id="prompt-element-indicator" class="element-indicator water">
           <span class="indicator-icon">💧</span>
           <span class="indicator-name">天候氣勁：水 (行雲流水)</span>
         </div>
+        <!-- 五行生剋羅盤提示符容器 -->
+        <div id="climate-cycle-compass" class="climate-compass">水➔木➔火➔土➔金</div>
         <div id="climate-effect-desc" class="climate-effect-desc">
           水屬性招式威能提升 50%
         </div>
@@ -110,6 +122,9 @@
       
       <!-- 戰況戰報顯示框 -->
       <div id="action-log" class="action-log" aria-live="polite">凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
+      
+      <!-- 江湖殘頁進度指示列 (規格 2.1) -->
+      <div id="martial-shards-bar" class="shards-bar hidden"></div>
     </section>
 
     <!-- 動態奇門文字方陣 -->
@@ -120,7 +135,7 @@
     <!-- 互動彈跳層 -->
     <div id="modal-overlay" class="modal-overlay hidden">
       <div class="modal-content parchment-theme">
-        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉視窗">✖</button>
+        <button id="modal-close-btn" class="modal-close-btn hidden" type="button" aria-label="關閉視窗">✖</button>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-options" class="modal-options"></div>

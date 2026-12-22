@@ -146,9 +146,27 @@ const FALLBACK_STORY = {
       image: "assets/scenes/jianghu_dawn.jpg",
       choices: []
     },
+    encounter_beggar: {
+      title: "奇遇・破廟神丐",
+      text: "山道旁的破敗神廟中，夕陽餘暉斜照枯草。一位衣衫襤褸的老丐斜倚神龕，手中朱紅酒葫蘆酒香四溢，腰懸斑駁竹杖，眼神深邃如潭，自有一股深藏不露的宗師氣度。",
+      image: "assets/scenes/encounter_beggar.jpg",
+      choices: [
+        { text: "解囊相贈乾糧壺酒（消耗 20% 內力，獲《降龍殘頁》碎片）", next_scene: "start" },
+        { text: "抱拳請教吐納口訣（無消耗，氣血完全回復）", next_scene: "start" }
+      ]
+    },
+    encounter_stele: {
+      title: "奇遇・劍塚殘碑",
+      text: "懸崖絕頂風聲蕭瑟，古代殘破巨碑立於斷崖之上，碑體縱橫交錯皆是劍氣刀痕。天際翻滾著紫黑色沉雲與隱雷，石碑殘留之意境引動你周身經脈隱隱共鳴。",
+      image: "assets/scenes/encounter_stele.jpg",
+      choices: [
+        { text: "以指作劍，強行摹刻劍意（消耗 25 點氣血，獲《太極殘頁》碎片）", next_scene: "start" },
+        { text: "拂塵靜坐，參悟無為道心（無消耗，內力上限永久 +10）", next_scene: "start" }
+      ]
+    },
     bounty_duan7: {
       title: "特別通緝｜採花蜂・段七",
-      text: "此人乃黑道採花巨盜，身懷迷蹤步法與軟骨散。江面大霧瀰漫，段七踩著扁舟冷笑：「區區朝廷鷹犬，也敢阻大爺快活？」方陣已被寒江濃霧籠罩，速戰速決！",
+      text: "此人乃黑道採花巨盜，身懷迷蹤步法與軟骨散。江面大霧瀰漫，段七踩著扁舟冷笑：「區區朝廷鷹犬，也敢阻大爺快活？」寒江霧鎖凝殺意，四十五秒極限緝捕，速戰速決！",
       image: "assets/scenes/bounty_duan7.jpg",
       choices: [
         { text: "施展擒拿手，將其當場緝捕", next_scene: "bounty_capture" }
@@ -156,7 +174,7 @@ const FALLBACK_STORY = {
     },
     bounty_capture: {
       title: "通緝歸案｜六扇門正氣浩然",
-      text: "連環殺招震碎其氣脈，段七癱軟跪地，被精鋼鎖鏈當場扣押。六扇門巡捕鳴鑼收隊，江南水道重獲安寧，懸賞賞額已解鎖歸入行囊。",
+      text: "連環殺招震碎其氣脈，段七癱軟跪地，被精鋼鎖鏈當場扣押。朱紅印信重重落案，六扇門巡捕鳴鑼收隊，江南水道重獲安寧，御賜金牌榮光歸入行囊！",
       image: "assets/scenes/bounty_capture.jpg",
       choices: [
         { text: "交付差事，返回江湖正道", next_scene: "start" }
@@ -193,7 +211,7 @@ const FALLBACK_STORY = {
       {
         id: "patrol_bounty",
         title: "【天字緝凶】擒拿段七",
-        desc: "擊破特別通緝犯「採花蜂・段七」（敵方血量 90 HP，限時 60 秒極速格殺）。",
+        desc: "擊破特別通緝犯「採花蜂・段七」（敵方血量 90 HP，限時 45 秒極速格殺）。",
         type: "bounty_kill",
         target: 1,
         reward_desc: "破案印信一枚，解鎖終極犒賞"
@@ -201,7 +219,7 @@ const FALLBACK_STORY = {
     ],
     final_reward: {
       title: "【六扇門甲級密匣】",
-      desc: "集齊 3 枚緝凶印信解鎖：全氣血與內力完全回復，並獲得「六扇門金牌捕快」加護（下場戰鬥傷害永久 +20%）。"
+      desc: "集齊 3 枚緝凶印信解鎖：全氣血與內力完全回復，並獲得「六扇門金牌捕快」加護（全傷害永久 +20%）。"
     }
   }
 };
@@ -236,6 +254,7 @@ const DUNGEON_STAGES = [
 
 const DEFAULT_SLOT_CHARS = ["虛", "位", "以", "待"];
 const PATROL_STORAGE_KEY = "wuxia_patrol_v2_tasks";
+const CLIMATE_CYCLE = ["water", "wood", "fire", "earth", "metal"];
 
 let storyData = FALLBACK_STORY;
 let currentStageIndex = 0;
@@ -267,6 +286,17 @@ let resonanceTimeoutId = null;
 let isBountyStage = false;
 let bountyBackup = null;
 
+let currentClimateIndex = 0;
+let combatActionCount = 0;
+let combatTimerSeconds = 0;
+
+let shardsInventory = {
+  beggar: 0,
+  stele: 0
+};
+let hasDragonHeart = false;
+let hasTaijiHeart = false;
+
 let patrolProgress = {
   date: "",
   tasks: {
@@ -281,6 +311,9 @@ let elAlertOverlay;
 let elStageTitle;
 let elElementBadge;
 let elBattleTimer;
+let elFuseTimerWrap;
+let elFuseProgressBar;
+let elPlayerBadgeGold;
 let elPatrolBanner;
 let elTrailBar;
 let elTrailText;
@@ -297,6 +330,7 @@ let elEnemyStatus;
 let elSceneImage;
 let elImagePlaceholder;
 let elClimateIndicator;
+let elClimateCompass;
 let elClimateDesc;
 let elSlotsWrapper;
 let elResonanceTag;
@@ -304,6 +338,7 @@ let elBtnClear;
 let elBtnMindEye;
 let elBtnUltimate;
 let elActionLog;
+let elMartialShardsBar;
 let elMatrixGrid;
 let elModalOverlay;
 let elModalContent;
@@ -317,6 +352,9 @@ function initDomRefs() {
   elStageTitle = document.getElementById("dungeon-stage-title");
   elElementBadge = document.getElementById("element-badge");
   elBattleTimer = document.getElementById("battle-timer");
+  elFuseTimerWrap = document.getElementById("fuse-timer-wrap");
+  elFuseProgressBar = document.getElementById("fuse-progress-bar");
+  elPlayerBadgeGold = document.getElementById("player-badge-gold");
   elPatrolBanner = document.getElementById("patrol-entry-banner");
   elTrailBar = document.getElementById("jianghu-trail-bar");
   elTrailText = document.getElementById("trail-text");
@@ -333,6 +371,7 @@ function initDomRefs() {
   elSceneImage = document.getElementById("scene-image");
   elImagePlaceholder = document.getElementById("image-placeholder");
   elClimateIndicator = document.getElementById("prompt-element-indicator");
+  elClimateCompass = document.getElementById("climate-cycle-compass");
   elClimateDesc = document.getElementById("climate-effect-desc");
   elSlotsWrapper = document.getElementById("selected-char-slots");
   elResonanceTag = document.getElementById("resonance-tag");
@@ -340,11 +379,9 @@ function initDomRefs() {
   elBtnMindEye = document.getElementById("btn-mind-eye");
   elBtnUltimate = document.getElementById("btn-ultimate");
   elActionLog = document.getElementById("action-log");
+  elMartialShardsBar = document.getElementById("martial-shards-bar");
   elMatrixGrid = document.getElementById("matrix-grid");
   elModalOverlay = document.getElementById("modal-overlay");
-  elModalTitle = document.getElementById("modal-title");
-  elModalDesc = document.getElementById("modal-desc");
-  elModalOptions = document.getElementById("modal-options");
 
   if (elModalOverlay) {
     elModalContent = elModalOverlay.querySelector(".modal-content");
@@ -383,30 +420,51 @@ function loadPatrolProgress() {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.date === today && parsed.tasks) {
         patrolProgress = parsed;
-        return;
+      }
+    }
+    const rawShards = localStorage.getItem("wuxia_shards_inventory");
+    if (rawShards) {
+      const pShards = JSON.parse(rawShards);
+      if (pShards) shardsInventory = pShards;
+    }
+    const rawHearts = localStorage.getItem("wuxia_hearts_unlocked");
+    if (rawHearts) {
+      const pH = JSON.parse(rawHearts);
+      if (pH) {
+        hasDragonHeart = !!pH.dragon;
+        hasTaijiHeart = !!pH.taiji;
       }
     }
   } catch (e) {
     // 忽略讀取例外
   }
-
-  patrolProgress = {
-    date: today,
-    tasks: {
-      patrol_water: { current: 0, claimed: false },
-      patrol_tactical: { current: 0, claimed: false },
-      patrol_bounty: { current: 0, claimed: false }
-    },
-    finalClaimed: false
-  };
-  savePatrolProgress();
+  updateShardsBarUI();
 }
 
 function savePatrolProgress() {
   try {
     localStorage.setItem(PATROL_STORAGE_KEY, JSON.stringify(patrolProgress));
+    localStorage.setItem("wuxia_shards_inventory", JSON.stringify(shardsInventory));
+    localStorage.setItem("wuxia_hearts_unlocked", JSON.stringify({ dragon: hasDragonHeart, taiji: hasTaijiHeart }));
   } catch (e) {
     // 忽略儲存例外
+  }
+}
+
+function updateShardsBarUI() {
+  if (!elMartialShardsBar) return;
+  if (shardsInventory.beggar > 0 || shardsInventory.stele > 0 || hasDragonHeart || hasTaijiHeart) {
+    elMartialShardsBar.classList.remove("hidden");
+    while (elMartialShardsBar.firstChild) {
+      elMartialShardsBar.removeChild(elMartialShardsBar.firstChild);
+    }
+    const span = document.createElement("span");
+    const dragonText = hasDragonHeart ? "【降龍心法已成 (+15外功)】" : `降龍殘頁: ${shardsInventory.beggar}/4`;
+    const taijiText = hasTaijiHeart ? "【太極心法已成 (護體減半)】" : `太極殘頁: ${shardsInventory.stele}/4`;
+    span.textContent = `江湖武學秘笈 ➔ ${dragonText} ｜ ${taijiText}`;
+    elMartialShardsBar.appendChild(span);
+  } else {
+    elMartialShardsBar.classList.add("hidden");
   }
 }
 
@@ -544,27 +602,34 @@ function showResonanceTag(text) {
 
 function flashOverlay(mode) {
   if (!elAlertOverlay) return;
-  elAlertOverlay.classList.remove("hidden", "alert-red", "alert-blue");
-  elAlertOverlay.classList.add(mode === "blue" ? "alert-blue" : "alert-red");
+  elAlertOverlay.classList.remove("hidden", "alert-red", "alert-blue", "alert-frenzy");
+  if (mode === "frenzy") {
+    elAlertOverlay.classList.add("alert-frenzy");
+  } else {
+    elAlertOverlay.classList.add(mode === "blue" ? "alert-blue" : "alert-red");
+  }
   setTimeout(() => {
     if (!shouldShowPersistentDanger()) {
       elAlertOverlay.classList.add("hidden");
-      elAlertOverlay.classList.remove("alert-red", "alert-blue");
+      elAlertOverlay.classList.remove("alert-red", "alert-blue", "alert-frenzy");
     }
   }, 700);
 }
 
 function shouldShowPersistentDanger() {
-  return !isStageEnded && (playerHp <= 25 || timeLeft <= 30);
+  return !isStageEnded && (playerHp <= 25 || timeLeft <= 15);
 }
 
 function syncDangerOverlay() {
   if (!elAlertOverlay) return;
-  if (shouldShowPersistentDanger()) {
-    elAlertOverlay.classList.remove("hidden", "alert-blue");
+  if (isBountyStage && timeLeft <= 15 && !isStageEnded) {
+    elAlertOverlay.classList.remove("hidden", "alert-red", "alert-blue");
+    elAlertOverlay.classList.add("alert-frenzy");
+  } else if (shouldShowPersistentDanger()) {
+    elAlertOverlay.classList.remove("hidden", "alert-blue", "alert-frenzy");
     elAlertOverlay.classList.add("alert-red");
   } else {
-    elAlertOverlay.classList.remove("alert-red", "alert-blue");
+    elAlertOverlay.classList.remove("alert-red", "alert-blue", "alert-frenzy");
     elAlertOverlay.classList.add("hidden");
   }
 }
@@ -583,16 +648,56 @@ function stopTimer() {
   }
 }
 
+function rotateClimate() {
+  currentClimateIndex = (currentClimateIndex + 1) % CLIMATE_CYCLE.length;
+  const newElem = CLIMATE_CYCLE[currentClimateIndex];
+  const stage = isBountyStage ? { gridSize: 4 } : (DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0]);
+  stage.element = newElem;
+  updateElementVisuals(newElem);
+  showTrailMessage(`【天候流轉】五行輪替，當前天候轉為「${ELEMENT_META[newElem].label} (${ELEMENT_META[newElem].climate})」！`);
+  const matrix = generateMatrixGrid(stage.gridSize, newElem, false);
+  renderGridBoard(matrix);
+}
+
 function startTimer() {
   stopTimer();
   if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
+  if (isBountyStage && elFuseTimerWrap) {
+    elFuseTimerWrap.classList.remove("hidden");
+  } else if (elFuseTimerWrap) {
+    elFuseTimerWrap.classList.add("hidden");
+  }
+
+  combatTimerSeconds = 0;
   timerInterval = setInterval(() => {
     if (isStageEnded) {
       stopTimer();
       return;
     }
     timeLeft = Math.max(0, timeLeft - 1);
+    combatTimerSeconds++;
+
     if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
+    if (isBountyStage && elFuseProgressBar) {
+      const maxT = 45;
+      const pct = Math.max(0, Math.min(100, (timeLeft / maxT) * 100));
+      elFuseProgressBar.style.width = `${pct}%`;
+    }
+
+    if (isBountyStage && timeLeft <= 15 && enemyHp > 0) {
+      if (combatTimerSeconds % 3 === 0) {
+        let dmg = 8;
+        if (hasTaijiHeart) dmg = Math.round(dmg * 0.5);
+        applyDamageToPlayer(dmg);
+        updateStatusUI();
+        updateActionLog(`【狂暴嗜血】段七陷入狂亂，每 3 秒對你造成 ${dmg} 點狂暴傷害！`, "log-elem-fire");
+      }
+    }
+
+    if (combatTimerSeconds % 30 === 0) {
+      rotateClimate();
+    }
+
     syncDangerOverlay();
     if (timeLeft === 0) {
       stopTimer();
@@ -618,6 +723,11 @@ function updateElementVisuals(element) {
     const nameEl = elClimateIndicator.querySelector(".indicator-name");
     if (iconEl) iconEl.textContent = meta.icon;
     if (nameEl) nameEl.textContent = `天候氣勁：${meta.label} (${meta.climate})`;
+  }
+  if (elClimateCompass) {
+    let nextIdx = (currentClimateIndex + 1) % CLIMATE_CYCLE.length;
+    let nextMeta = ELEMENT_META[CLIMATE_CYCLE[nextIdx]];
+    elClimateCompass.textContent = `${meta.label} ➔ ${nextMeta.label}`;
   }
   if (elClimateDesc) {
     if (isBountyStage) {
@@ -650,6 +760,14 @@ function updateStatusUI() {
   if (elEnemyHpText) elEnemyHpText.textContent = `${enemyHp} / ${enemyMaxHp}`;
   if (elEnemyHpBar) elEnemyHpBar.style.width = `${Math.max(0, Math.round((enemyHp / enemyMaxHp) * 100))}%`;
   if (elEnemyStatus) elEnemyStatus.textContent = stage.title;
+
+  if (elPlayerBadgeGold) {
+    if (patrolProgress.finalClaimed) {
+      elPlayerBadgeGold.classList.remove("hidden");
+    } else {
+      elPlayerBadgeGold.classList.add("hidden");
+    }
+  }
 
   if (elComboBadge) {
     if (playerCombo >= 2) {
@@ -969,7 +1087,7 @@ function handleTileInteraction(r, c) {
         targetEl.style.animation = "";
         targetEl.classList.add("qi-blocked");
       }
-      updateActionLog("真氣受阻！僅能依照四向（上、下、左、右）經絡運功破陣。");
+      updateActionLog("真氣受阻！僅能依照四向（上, 下, 左, 右）經絡運功破陣。");
       return;
     }
   }
@@ -1003,11 +1121,11 @@ function verifySelection() {
     ? { element: "water", gridSize: 4 }
     : (DUNGEON_STAGES[currentStageIndex] || DUNGEON_STAGES[0]);
 
-  let damage = 0;
+  const activeWeather = currentStage.element;
   let idiomElement = null;
 
   if (isAttrIdiom) {
-    idiomElement = currentStage.element;
+    idiomElement = activeWeather;
   } else if (matchedElement) {
     idiomElement = matchedElement;
   }
@@ -1016,67 +1134,70 @@ function verifySelection() {
     notifyTaskProgress("elem_water", 1);
   }
 
-  if (isAttrIdiom) {
-    attrIdiomSolved = true;
+  combatActionCount++;
+  if (combatActionCount >= 2) {
+    combatActionCount = 0;
+    rotateClimate();
+  }
+
+  let baseDmg = 20;
+  if (isAttrIdiom || matchedElement) baseDmg = 30;
+  if (hasDragonHeart) baseDmg += 15;
+
+  let permBonus = patrolProgress.finalClaimed ? 0.2 : 0;
+  let mult = 1.0;
+  let isCounter = false;
+  let isSameWeather = false;
+  let isReverseCounter = false;
+
+  const overrides = { metal: "wood", wood: "earth", earth: "water", water: "fire", fire: "metal" };
+  const revOverrides = { wood: "metal", earth: "wood", water: "earth", fire: "water", metal: "fire" };
+
+  if (idiomElement) {
+    if (overrides[idiomElement] === activeWeather) {
+      mult = 1.8;
+      isCounter = true;
+    } else if (idiomElement === activeWeather) {
+      mult = 1.5;
+      isSameWeather = true;
+    } else if (revOverrides[idiomElement] === activeWeather) {
+      mult = 1.0;
+      isReverseCounter = true;
+    }
+  }
+
+  let comboMultiplier = 1 + (playerCombo * 0.1);
+  let ultMultiplier = isUltimateReady ? 2.0 : 1.0;
+
+  let damage = 0;
+
+  if (isAttrIdiom || isGenIdiom || matchedElement) {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
-    let baseDmg = 45 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 15;
-    damage = Math.round(baseDmg * 1.5);
+    damage = Math.round(baseDmg * (1 + permBonus) * mult * comboMultiplier * ultMultiplier);
 
-    if (isBountyStage && idiomElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
+    if (isCounter) {
+      let qiCost = Math.round(enemyMaxHp * 0.1);
+      enemyMaxHp = Math.max(10, enemyMaxHp - qiCost);
+      updateActionLog(`【天道剋制】打出「${word}」剋制當前天候！威能暴擊，削弱敵方 10% 氣勢！`, "log-elem-fire");
+    } else if (isSameWeather) {
+      updateActionLog(`【順天應時】打出「${word}」契合當前天候，威能提升 50%！`, "log-elem-water");
+    } else if (isReverseCounter) {
+      playerMana = Math.min(100, playerMana + 10);
+      updateActionLog(`【反客為主】打出「${word}」受天候壓制，觸發反哺！即時返還玩家 10% 內力。`, "log-elem-wood");
+    } else {
+      updateActionLog(`【真氣破陣】施展成語「${word}」，造成 ${damage} 點傷害！`);
     }
 
+    if (isAttrIdiom) attrIdiomSolved = true;
+    if (isGenIdiom) genIdiomsSolvedCount++;
+
     if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
     }
 
     enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【破陣絕學】悟出本命屬性「${word}」！引動天候氣勁爆發，造成 ${damage} 點重創！`);
-    showResonanceTag(`[${ELEMENT_META[currentStage.element]?.label || "本命"}氣共鳴 +50%]`);
-  } else if (isGenIdiom) {
-    genIdiomsSolvedCount++;
-    playerCombo++;
-    if (playerCombo > maxCombo) maxCombo = playerCombo;
-    playerMana = Math.min(100, playerMana + 25);
-    let baseDmg = 25 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 8;
-    damage = Math.round(baseDmg);
-
-    if (isBountyStage && idiomElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
-    }
-
-    if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
-      isUltimateReady = false;
-      if (elBtnUltimate) elBtnUltimate.classList.remove("active");
-    }
-
-    enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【借力聚氣】參透真言「${word}」！氣血貫通回復 25% 內力，並造成 ${damage} 點傷害！`);
-  } else if (matchedElement) {
-    playerCombo++;
-    if (playerCombo > maxCombo) maxCombo = playerCombo;
-    let baseDmg = 30 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 10;
-    damage = Math.round(baseDmg);
-
-    if (isBountyStage && matchedElement === "water") {
-      damage = Math.round(damage * 1.5);
-      updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
-    }
-
-    if (isUltimateReady) {
-      damage = Math.round(damage * 1.8);
-      isUltimateReady = false;
-      if (elBtnUltimate) elBtnUltimate.classList.remove("active");
-    }
-
-    enemyHp = Math.max(0, enemyHp - damage);
-    updateActionLog(`【真氣震盪】施展「${word}」，內力激盪對敵方造成 ${damage} 點傷害！`);
   } else {
     playerCombo = 0;
     applyDamageToPlayer(10);
@@ -1101,8 +1222,8 @@ function verifySelection() {
   if (enemyHp <= 0 && !attrIdiomSolved) {
     enemyHp = 1;
     updateStatusUI();
-    const elemName = ELEMENT_META[currentStage.element]?.label || "本命";
-    updateActionLog(`敵方護體罡氣未破！須解開本關【${elemName}】屬性陣方能斬殺！`);
+    const elemName = ELEMENT_META[activeWeather]?.label || "本命";
+    updateActionLog(`敵方頑抗！需施展剋制招式方能徹底破敵！（提示：需運用屬性陣破敵）`);
     clearSelection();
     return;
   }
@@ -1113,7 +1234,7 @@ function verifySelection() {
     return;
   }
 
-  const newMatrix = generateMatrixGrid(currentStage.gridSize, currentStage.element, false);
+  const newMatrix = generateMatrixGrid(currentStage.gridSize, activeWeather, false);
   gridMatrix = newMatrix;
   clearSelection();
   updateStatusUI();
@@ -1162,13 +1283,13 @@ function useMindEye() {
     });
   }
 
-  updateActionLog(`👁️ 心眼洞察：陣中本命氣勁暗藏「${targetWord.slice(0, 2)}〇〇」之勢，引導微光已現！`, "log-elem-metal");
+  updateActionLog(`👁️ 心眼洞察：陣中本命氣勁暗藏端倪，引導微光已現！`, "log-elem-metal");
 }
 
 function useUltimate() {
   if (isStageEnded) return;
   if (isUltimateReady) {
-    updateActionLog("絕學已在蓄勢狀態，下一次招式威能提升為 180%（1.8 倍傷害）！", "log-elem-fire");
+    updateActionLog("絕學已在蓄勢狀態，下一次招式威能提升為 2.0 倍！", "log-elem-fire");
     return;
   }
   if (playerMana < 50) {
@@ -1180,7 +1301,7 @@ function useUltimate() {
   notifyTaskProgress("use_tactics", 1);
   updateStatusUI();
   flashOverlay("blue");
-  updateActionLog("💥 絕學蓄勢完成！下一次招式威能提升為 180%（1.8 倍傷害）。", "log-elem-fire");
+  updateActionLog("💥 絕學蓄勢完成！下一次招式威能提升為 2.0 倍絕學倍率。", "log-elem-fire");
 }
 
 function showModal(title, desc, options) {
@@ -1287,6 +1408,91 @@ function restoreFromBounty() {
   }
 }
 
+function checkEncounterTrigger(nextIdx) {
+  if (nextIdx >= DUNGEON_STAGES.length) return false;
+  if (Math.random() < 0.30) {
+    const isBeggar = Math.random() < 0.5;
+    if (isBeggar) {
+      triggerEncounterBeggar();
+    } else {
+      triggerEncounterStele();
+    }
+    return true;
+  }
+  return false;
+}
+
+function triggerEncounterBeggar() {
+  const enc = getSceneData("encounter_beggar");
+  updateSceneImage(enc);
+  showModal(
+    `✨ ${enc.title}`,
+    enc.text,
+    [
+      {
+        label: "解囊相贈乾糧壺酒（消耗 20% 內力，獲《降龍殘頁》碎片）",
+        onClick: () => {
+          playerMana = Math.max(0, playerMana - 20);
+          shardsInventory.beggar++;
+          if (shardsInventory.beggar >= 4 && !hasDragonHeart) {
+            hasDragonHeart = true;
+            showTrailMessage("【降龍心法】集齊四枚碎片，神功大成！外功基礎常駐 +15！");
+          } else {
+            showTrailMessage("獲得《降龍殘頁》碎片一枚！");
+          }
+          savePatrolProgress();
+          updateShardsBarUI();
+          startStage(currentStageIndex + 1);
+        }
+      },
+      {
+        label: "抱拳請教吐納口訣（無消耗，氣血完全回復）",
+        onClick: () => {
+          playerHp = playerMaxHp;
+          showTrailMessage("前輩傳授吐納口訣，氣血完全回復！");
+          startStage(currentStageIndex + 1);
+        }
+      }
+    ]
+  );
+}
+
+function triggerEncounterStele() {
+  const enc = getSceneData("encounter_stele");
+  updateSceneImage(enc);
+  showModal(
+    `✨ ${enc.title}`,
+    enc.text,
+    [
+      {
+        label: "以指作劍，強行摹刻劍意（消耗 25 點氣血，獲《太極殘頁》碎片）",
+        onClick: () => {
+          playerHp = Math.max(1, playerHp - 25);
+          shardsInventory.stele++;
+          if (shardsInventory.stele >= 4 && !hasTaijiHeart) {
+            hasTaijiHeart = true;
+            showTrailMessage("【太極心法】集齊四枚碎片，神功大成！受反噬或狂暴傷害降低 50%！");
+          } else {
+            showTrailMessage("獲得《太極殘頁》碎片一枚！");
+          }
+          savePatrolProgress();
+          updateShardsBarUI();
+          startStage(currentStageIndex + 1);
+        }
+      },
+      {
+        label: "拂塵靜坐，參悟無為道心（無消耗，內力上限永久 +10）",
+        onClick: () => {
+          playerMaxMana += 10;
+          playerMana = playerMaxMana;
+          showTrailMessage("參悟無為道心，內力上限永久 +10！");
+          startStage(currentStageIndex + 1);
+        }
+      }
+    ]
+  );
+}
+
 function checkStageClear() {
   if (enemyHp > 0) return;
   isStageEnded = true;
@@ -1297,6 +1503,14 @@ function checkStageClear() {
     const bountyCaptureScene = getSceneData("bounty_capture");
     updateSceneImage(bountyCaptureScene);
     showTrailMessage("特別通緝犯【採花蜂・段七】已成功捉拿歸案！");
+
+    if (elModalOverlay && elModalContent) {
+      elModalContent.classList.add("parchment-theme");
+      const stampEl = document.createElement("div");
+      stampEl.className = "stamp-bounty-success";
+      stampEl.textContent = "緝拿歸案";
+      elModalContent.appendChild(stampEl);
+    }
 
     showModal(
       `🎯 ${bountyCaptureScene.title}`,
@@ -1333,6 +1547,11 @@ function checkStageClear() {
   }
 
   const nextIndex = currentStageIndex + 1;
+
+  if (checkEncounterTrigger(nextIndex)) {
+    return;
+  }
+
   const isRewardStage = (stage.stage % 5 === 0);
 
   if (isRewardStage) {
@@ -1405,11 +1624,12 @@ function startBountyFight() {
 
   enemyMaxHp = 90;
   enemyHp = 90;
-  timeLeft = 60;
+  timeLeft = 45;
 
   if (elStageTitle) {
     elStageTitle.textContent = "特別通緝：採花蜂・段七";
   }
+  currentClimateIndex = 0;
   updateElementVisuals("water");
 
   const bountyScene = getSceneData("bounty_duan7");
@@ -1419,7 +1639,7 @@ function startBountyFight() {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog("【特別通緝】水汽迷離，四格已被黑霧籠罩！速速緝拿採花蜂段七！", "log-elem-water");
+  updateActionLog("【特別通緝】水汽迷離，四格已被黑霧籠罩！45秒極限倒數，速戰速決！", "log-elem-water");
   startTimer();
 }
 
@@ -1598,9 +1818,15 @@ function startStage(index) {
   else if (stage.gridSize === 6) timeLeft = 150;
   else timeLeft = 120;
 
+  if (hasTaijiHeart) {
+    playerMana = Math.min(playerMaxMana, playerMana + 20);
+  }
+
   if (elStageTitle) {
     elStageTitle.textContent = `第 ${stage.stage} / ${DUNGEON_STAGES.length} 關：${stage.name}`;
   }
+  currentClimateIndex = CLIMATE_CYCLE.indexOf(stage.element);
+  if (currentClimateIndex === -1) currentClimateIndex = 0;
   updateElementVisuals(stage.element);
   updateSceneImage(scene);
 
@@ -1608,7 +1834,7 @@ function startStage(index) {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog("凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！");
+  updateActionLog("凝神聚氣，以四向經絡（上, 下, 左, 右）連線成語破敵！");
   startTimer();
 }
 

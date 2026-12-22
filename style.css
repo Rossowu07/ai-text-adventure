@@ -71,26 +71,45 @@ body {
   background: #181d28;
 }
 
-.alert-red {
+.alert-overlay {
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(217, 76, 76, 0.2) 0%, transparent 70%);
-  animation: pulse-red 1s infinite alternate;
   z-index: 999;
+}
+
+.alert-red {
+  background: radial-gradient(circle, rgba(217, 76, 76, 0.3) 0%, transparent 70%);
+  animation: pulse-red 1s infinite alternate;
 }
 
 .alert-blue {
-  position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
-  pointer-events: none;
-  background: radial-gradient(circle, rgba(76, 143, 217, 0.2) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(76, 143, 217, 0.3) 0%, transparent 70%);
   animation: pulse-blue 1s infinite alternate;
-  z-index: 999;
 }
 
-@keyframes pulse-red { from { opacity: 0.3; } to { opacity: 0.7; } }
-@keyframes pulse-blue { from { opacity: 0.3; } to { opacity: 0.7; } }
+.alert-frenzy {
+  background: radial-gradient(circle, rgba(255, 51, 0, 0.4) 0%, rgba(20, 10, 10, 0.85) 80%);
+  animation: frenzyPulse 0.5s infinite alternate;
+}
+
+@keyframes pulse-red {
+  from { opacity: 0.3; }
+  to { opacity: 0.8; }
+}
+
+@keyframes pulse-blue {
+  from { opacity: 0.3; }
+  to { opacity: 0.8; }
+}
+
+@keyframes frenzyPulse {
+  0% { opacity: 0.5; filter: drop-shadow(0 0 15px #ff3300); }
+  100% { opacity: 0.95; filter: drop-shadow(0 0 30px #ff0000); }
+}
 
 .dungeon-header {
   padding: 12px 18px;
@@ -136,6 +155,25 @@ body {
 .element-stone-badge.water { color: var(--elem-water); box-shadow: 0 0 8px rgba(76, 143, 217, 0.6); }
 .element-stone-badge.fire { color: var(--elem-fire); box-shadow: 0 0 8px rgba(217, 76, 76, 0.6); }
 .element-stone-badge.earth { color: var(--elem-earth); box-shadow: 0 0 8px rgba(166, 92, 217, 0.6); }
+
+.fuse-timer-wrap {
+  width: 100%;
+  height: 6px;
+  background-color: #0b0d13;
+  border: 1px solid var(--accent-gold);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  box-shadow: 0 0 8px rgba(226, 179, 88, 0.3);
+}
+
+.fuse-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff3300, #ffcc00);
+  box-shadow: 0 0 8px #ff3300;
+  transition: width 0.3s linear;
+}
 
 .jianghu-trail-bar {
   background: rgba(10, 11, 14, 0.85);
@@ -206,11 +244,26 @@ body {
   justify-content: space-between;
   font-size: 0.95rem;
   margin-bottom: 5px;
+  align-items: center;
 }
 
-.unit-name { font-weight: bold; color: #e0e4f0; }
+.unit-name { font-weight: bold; color: #e0e4f0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .enemy-name-text { color: #ff9191; }
 .unit-val { font-size: 0.9rem; color: var(--text-muted); font-family: monospace; }
+
+.badge-gold {
+  display: inline-flex;
+  align-items: center;
+  background: linear-gradient(135deg, #ffd700 0%, #ff8c00 100%);
+  color: #2b1d0c;
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #fff2b2;
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
+  letter-spacing: 0.5px;
+}
 
 .gauge-bar {
   width: 100%;
@@ -294,6 +347,20 @@ body {
 .element-indicator.water { box-shadow: 0 0 10px rgba(76, 143, 217, 0.4); border-color: var(--elem-water); color: var(--elem-water); }
 .element-indicator.fire { box-shadow: 0 0 10px rgba(217, 76, 76, 0.4); border-color: var(--elem-fire); color: var(--elem-fire); }
 .element-indicator.earth { box-shadow: 0 0 10px rgba(166, 92, 217, 0.4); border-color: var(--elem-earth); color: var(--elem-earth); }
+
+.climate-compass {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: rgba(15, 18, 26, 0.9);
+  border: 1px solid var(--accent-gold);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: bold;
+  color: var(--accent-gold-light);
+  box-shadow: 0 0 10px rgba(226, 179, 88, 0.3);
+  letter-spacing: 1px;
+}
 
 .climate-effect-desc {
   font-size: 0.85rem;
@@ -447,9 +514,22 @@ body {
 .log-elem-fire { color: var(--elem-fire); font-weight: bold; }
 .log-elem-earth { color: var(--elem-earth); font-weight: bold; }
 
+.shards-bar {
+  background: #11141c;
+  border: 1px solid #293145;
+  border-top: 1px dashed var(--accent-gold);
+  padding: 6px 12px;
+  margin-top: 6px;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  color: var(--accent-gold-light);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .matrix-container { padding: 12px 18px 20px; background-color: #0e1017; }
 
-/* CSS 變數聯動動態網格規格 */
 .matrix-grid {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), 1fr);
@@ -461,7 +541,6 @@ body {
   touch-action: none;
 }
 
-/* 宣紙石碑風格格子外觀 */
 .matrix-tile, .char-cell {
   position: relative;
   aspect-ratio: 1 / 1;
@@ -479,7 +558,6 @@ body {
   font-size: 1.6rem;
 }
 
-/* 依網格大小自適應字級與圓角 */
 [data-grid-size="4"] .matrix-tile, [data-grid-size="4"] .char-cell { font-size: 1.6rem; border-radius: 8px; }
 [data-grid-size="5"] .matrix-tile, [data-grid-size="5"] .char-cell { font-size: 1.4rem; border-radius: 6px; }
 [data-grid-size="6"] .matrix-tile, [data-grid-size="6"] .char-cell { font-size: 1.25rem; border-radius: 5px; }
@@ -490,23 +568,12 @@ body {
   border-radius: 4px;
 }
 
-/* 選取與劍意漸層狀態 */
 .matrix-tile.selected, .char-cell.selected {
   background: linear-gradient(135deg, #1b3a5c 0%, #2e6296 100%);
   border-color: #64b5f6;
   color: #ffffff;
   box-shadow: 0 0 10px rgba(76, 143, 217, 0.8);
   transform: scale(0.95);
-}
-
-.matrix-tile.flip-hide {
-  transform: rotateY(90deg) scale(0.95);
-  opacity: 0.2;
-}
-
-.matrix-tile.flip-show {
-  transform: rotateY(0deg) scale(1);
-  opacity: 1;
 }
 
 .matrix-tile.adjacent-guide {
@@ -530,7 +597,11 @@ body {
   color: #ff8888 !important;
 }
 
-/* 黑霧格遮蔽效果 */
+.counter-burst {
+  box-shadow: 0 0 20px var(--accent-gold), inset 0 0 12px var(--accent-gold-light) !important;
+  border-color: var(--accent-gold-light) !important;
+}
+
 .grid-tile.mist-covered,
 .matrix-tile.mist-covered {
   background: radial-gradient(circle, #2a2c36 0%, #10121a 100%) !important;
@@ -539,10 +610,16 @@ body {
   text-shadow: 0 0 5px rgba(255, 255, 255, 0.2);
 }
 
-/* 互動彈跳層 */
+.blue {
+  color: var(--accent-blue) !important;
+}
+
 .modal-overlay {
   position: fixed;
-  top: 0; left: 0; width: 100%; height: 100%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   background: rgba(20, 23, 32, 0.95);
   display: flex;
   align-items: center;
@@ -563,7 +640,6 @@ body {
   overflow-y: auto;
 }
 
-/* 關閉按鈕 */
 .modal-close-btn {
   position: absolute;
   top: 12px;
@@ -583,17 +659,16 @@ body {
   color: var(--accent-red);
 }
 
-/* 彈窗內容文字高對比修正 */
 .modal-content.parchment-theme {
   background-color: var(--parchment-bg);
   border: 4px double var(--parchment-border);
-  color: var(--parchment-ink);
+  color: var(--parchment-ink) !important;
   box-shadow: 0 0 25px rgba(0, 0, 0, 0.85);
   position: relative;
 }
 
 .modal-content.parchment-theme .modal-title {
-  color: var(--parchment-ink);
+  color: var(--parchment-ink) !important;
   border-bottom: 2px solid var(--parchment-border);
   padding-bottom: 8px;
 }
@@ -601,14 +676,13 @@ body {
 .modal-content.parchment-theme .modal-desc,
 .modal-content.parchment-theme .task-desc,
 .modal-content.parchment-theme .reward-box-desc {
-  color: var(--parchment-ink);
+  color: var(--parchment-ink) !important;
   font-size: 0.95rem;
   line-height: 1.5;
 }
 
-/* 任務卡容器與印章定位修正 */
 .parchment-task-card {
-  position: relative; /* 核心修正：防止蓋住 ✖ 鈕 */
+  position: relative;
   background: rgba(255, 255, 255, 0.35);
   border: 1px dashed var(--parchment-border);
   border-radius: 6px;
@@ -645,7 +719,6 @@ body {
   gap: 8px;
 }
 
-/* 硃砂領取印章 */
 .stamp-claimed {
   position: absolute;
   top: 6px;
@@ -661,8 +734,32 @@ body {
   opacity: 0.85;
 }
 
-/* 最終獎勵區塊 */
+.stamp-bounty-success {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(1) rotate(-12deg);
+  border: 4px double var(--stamp-red);
+  color: var(--stamp-red);
+  padding: 12px 24px;
+  font-size: 1.8rem;
+  font-weight: 900;
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 100;
+  background: rgba(232, 216, 184, 0.9);
+  box-shadow: 0 0 20px rgba(200, 44, 44, 0.6);
+  animation: stampDrop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes stampDrop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(3) rotate(-25deg); }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(0.9) rotate(-8deg); }
+  100% { opacity: 0.95; transform: translate(-50%, -50%) scale(1) rotate(-12deg); }
+}
+
 .final-reward-box {
+  position: relative;
   background: rgba(212, 175, 55, 0.15);
   border: 1px solid #b8860b;
   border-radius: 6px;
