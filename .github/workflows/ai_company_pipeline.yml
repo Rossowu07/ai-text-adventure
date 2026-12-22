@@ -11,9 +11,13 @@ permissions:
   issues: write
   pull-requests: write
 
+concurrency:
+  group: ai-company-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   run-ai-company:
-    if: ${{ !github.event.issue.pull_request && github.actor != 'github-actions[bot]' }}
+    if: ${{ !github.event.issue.pull_request && github.actor == github.repository_owner }}
     runs-on: ubuntu-latest
     steps:
       - name: 1. 檢出程式碼
@@ -44,6 +48,7 @@ jobs:
         run: python -m playwright install --with-deps chromium
 
       - name: 4. AI 主管監督各部門完工（含退回督促、真瀏覽器實測與進度回報）
+        id: supervise
         if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -57,17 +62,25 @@ jobs:
           REQUIRE_BROWSER_E2E: "true"
         run: python agents/supervise_pipeline.py
 
-      - name: 5. 提交變更並建立 PR
+      - name: 5. 提交變更並建立 PR（未通過偵錯自動轉 Draft PR）
         if: steps.manager.outputs.needs_dev == 'true' || steps.manager.outputs.needs_art == 'true'
         id: git_pr
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALL_DONE: ${{ steps.supervise.outputs.all_done }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          BRANCH="agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}"
+          BRANCH="agent/issue-${ISSUE_NUMBER}-${RUN_ID}"
           git config user.name "AI Game Company Bot"
           git config user.email "ai-company-bot@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add index.html style.css engine.js data/story.json
+          for f in index.html style.css engine.js data/story.json; do
+            if [ -f "$f" ]; then
+              git add "$f"
+            fi
+          done
           if [ -d "assets/scenes" ]; then
             git add assets/scenes/
           fi
@@ -75,13 +88,17 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git commit -m "feat: 依據 Issue #${{ github.event.issue.number }} 更新遊戲程式與美術"
+          git commit -m "feat: 依據 Issue #${ISSUE_NUMBER} 更新遊戲程式與美術"
           git push origin "$BRANCH"
-          PR_URL=$(gh pr create \
-            --title "🤖 [AI 團隊] 處理 Issue #${{ github.event.issue.number }}：${{ github.event.issue.title }}" \
-            --body "Closes #${{ github.event.issue.number }}\n\n由 AI 程式部／偵錯部（含無頭瀏覽器實測）／美術部自動產出，請確認資安體檢報告後合併上線。" \
-            --base main \
-            --head "$BRANCH")
+          if [ "$ALL_DONE" = "true" ]; then
+            PR_TITLE="🤖 [AI 團隊] 處理 Issue #${ISSUE_NUMBER}：${ISSUE_TITLE}"
+            printf 'Closes #%s\n\n由 AI 程式部／偵錯部（含無頭瀏覽器實測）／美術部自動產出並全數通過驗收，請確認資安體檢報告後合併上線。\n' "$ISSUE_NUMBER" > /tmp/pr_body.md
+            PR_URL=$(gh pr create --title "$PR_TITLE" --body-file /tmp/pr_body.md --base main --head "$BRANCH")
+          else
+            PR_TITLE="🚧 [草稿・未通過偵錯] 處理 Issue #${ISSUE_NUMBER}：${ISSUE_TITLE}"
+            printf 'Related to #%s\n\n⚠️ **注意：本 PR 達主管 3 輪督導上限且尚未完全通過偵錯／實測或美術補圖，已自動標記為 Draft PR，請勿直接合併上線。**\n請先檢視 Issue 內的《AI 主管工作狀況總報告》與資安體檢明細。\n' "$ISSUE_NUMBER" > /tmp/pr_body.md
+            PR_URL=$(gh pr create --draft --title "$PR_TITLE" --body-file /tmp/pr_body.md --base main --head "$BRANCH")
+          fi
           PR_NUM=$(echo "$PR_URL" | awk -F'/' '{print $NF}')
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
           echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
@@ -95,4 +112,5 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           PR_NUMBER: ${{ steps.git_pr.outputs.pr_num }}
           PR_URL: ${{ steps.git_pr.outputs.pr_url }}
+          PIPELINE_ALL_DONE: ${{ steps.supervise.outputs.all_done }}
         run: python agents/sec_agent.py
