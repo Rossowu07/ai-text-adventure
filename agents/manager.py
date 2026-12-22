@@ -86,7 +86,7 @@ def notify_discord(content: str):
 def post_issue_comment(body: str):
     try:
         resp = requests.post(
-            f"[https://api.github.com/repos/](https://api.github.com/repos/){GITHUB_REPO}/issues/{ISSUE_NUMBER}/comments",
+            f"https://api.github.com/repos/{GITHUB_REPO}/issues/{ISSUE_NUMBER}/comments",
             headers=github_headers(),
             json={"body": body[:60000]},
             timeout=15,
@@ -102,9 +102,9 @@ def fetch_discussion_history(max_comments: int = 40) -> str:
     all_comments = []
     for page in range(1, 11):
         url = (
-            f"[https://api.github.com/repos/](https://api.github.com/repos/){GITHUB_REPO}/issues/{ISSUE_NUMBER}/comments"
-            f"?per_page=100&page={page}"
-        )
+    f"https://api.github.com/repos/{GITHUB_REPO}/issues/{ISSUE_NUMBER}/comments"
+    f"?per_page=100&page={page}"
+)
         try:
             resp = requests.get(url, headers=github_headers(), timeout=15)
             if resp.status_code != 200:
