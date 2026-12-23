@@ -651,6 +651,15 @@ function updateStatusUI() {
   if (elEnemyHpBar) elEnemyHpBar.style.width = `${Math.max(0, Math.round((enemyHp / enemyMaxHp) * 100))}%`;
   if (elEnemyStatus) elEnemyStatus.textContent = stage.title;
 
+  const ultimateStatusTag = document.getElementById("ultimate-status-tag");
+  if (ultimateStatusTag) {
+    if (isUltimateReady) {
+      ultimateStatusTag.classList.remove("hidden");
+    } else {
+      ultimateStatusTag.classList.add("hidden");
+    }
+  }
+
   if (elComboBadge) {
     if (playerCombo >= 2) {
       elComboBadge.textContent = `${playerCombo} 連擊`;
@@ -834,7 +843,7 @@ function generateMatrixGrid(gridSize, element, resetStageFlags = true) {
     }
   }
 
-  if (isBountyStage) {
+  if (isBountyStage || (storyData.patrol_system && currentStageIndex === 0 && Math.random() < 0)) {
     const allCoords = [];
     for (let r = 0; r < gridSize; r++) {
       for (let c = 0; c < gridSize; c++) {
@@ -933,6 +942,14 @@ function handleTileInteraction(r, c) {
   const tile = gridMatrix[r][c];
   if (!tile) return;
 
+  if (tile.isMist) {
+    tile.isMist = false;
+    window.navigator.vibrate?.(50);
+    renderGridBoard(gridMatrix);
+    updateActionLog("破開黑霧！真實字元顯現。");
+    return;
+  }
+
   if (currentPath.length >= 4) return;
 
   if (currentPath.length > 0) {
@@ -955,6 +972,7 @@ function handleTileInteraction(r, c) {
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (!isAdjacent(last.r, last.c, r, c)) {
+      window.navigator.vibrate?.(50);
       const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
       let targetEl = null;
       tiles.forEach(el => {
@@ -1186,6 +1204,8 @@ function useUltimate() {
 function showModal(title, desc, options) {
   if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
 
+  stopTimer();
+
   if (elModalCloseBtn) {
     elModalCloseBtn.classList.add("hidden");
   }
@@ -1230,6 +1250,9 @@ function closeModal() {
   if (elModalOverlay) elModalOverlay.classList.add("hidden");
   if (elModalCloseBtn) elModalCloseBtn.classList.add("hidden");
   if (elModalContent) elModalContent.classList.remove("parchment-theme");
+  if (!isStageEnded && timeLeft > 0) {
+    startTimer();
+  }
 }
 
 function showDefeatModal(reason) {
@@ -1291,6 +1314,11 @@ function checkStageClear() {
   if (enemyHp > 0) return;
   isStageEnded = true;
   stopTimer();
+
+  if (Math.random() < 0.30 && !isBountyStage && currentStageIndex < DUNGEON_STAGES.length - 1) {
+    triggerRandomEncounter();
+    return;
+  }
 
   if (isBountyStage) {
     notifyTaskProgress("bounty_kill", 1);
@@ -1381,6 +1409,71 @@ function checkStageClear() {
         }
       ]
     );
+  }
+}
+
+function triggerRandomEncounter() {
+  const encList = [
+    {
+      title: "古道老僧授招",
+      desc: "行至古道，一名枯瘦老僧盤膝於菩提樹下，見你氣息沉穩，微笑傳授少林殘卷。",
+      opt1: { label: "誠心聆聽，領悟金剛護體 (氣血回滿)", action: () => { playerHp = playerMaxHp; showTrailMessage("老僧授招：氣血完全回復！"); } },
+      opt2: { label: "與老僧切磋內功 (永久增傷 +10)", action: () => { playerBonusDmg += 10; showTrailMessage("內力精進：永久傷害 +10！"); } },
+      opt3: { label: "拜別老僧，繼續前行", action: () => {} }
+    },
+    {
+      title: "神祕劍客切磋",
+      desc: "竹影婆娑，一名斗笠劍客橫劍擋道：「閣下劍法不俗，可敢接我一劍？」",
+      opt2Condition: (playerBonusDmg * 1.05) && !isUltimateReady,
+      opt1: { label: "正面迎擊，參悟殘缺內功 (威力倍增)", action: () => { playerBonusDmg += 20; playerMana = playerMaxMana; showTrailMessage("劍意大增：永久傷害 +20！"); } },
+      opt2: { label: "以巧勁卸力，收穫神兵銳氣 (內力大增)", action: () => { playerMana = playerMaxMana; showTrailMessage("神兵銳氣：內力全滿！"); } },
+      opt3: { label: "拱手避讓，從長計議", action: () => {} }
+    },
+    {
+      title: "江湖奇人秘傳",
+      desc: "路遇販售神祕藥酒的江湖怪客，神祕兮兮地推銷古方。",
+      opt1: { label: "一口飲下，神清氣爽 (全狀態回復)", action: () => { playerHp = playerMaxHp; playerMana = playerMaxMana; showTrailMessage("怪客秘藥：氣血內力全滿！"); } },
+      opt2: { label: "與之暢談武林大勢 (閱歷大增，永久增傷 +12)", action: () => { playerBonusDmg += 12; showTrailMessage("武林大勢：永久傷害 +12！"); } },
+      opt3: { label: "拱手謝絕，飄然而去", action: () => {} }
+    }
+  ];
+
+  const chosenEnc = encList[Math.floor(Math.random() * encList.length)];
+  const options = [];
+
+  options.push({
+    label: chosenEnc.opt1.label,
+    onClick: () => {
+      chosenEnc.opt1.action();
+      proceedAfterEncounter();
+    }
+  });
+
+  options.push({
+    label: chosenEnc.opt2.label,
+    onClick: () => {
+      chosenEnc.opt2.action();
+      proceedAfterEncounter();
+    }
+  });
+
+  options.push({
+    label: chosenEnc.opt3.label,
+    onClick: () => {
+      chosenEnc.opt3.action();
+      proceedAfterEncounter();
+    }
+  });
+
+  showModal(`🌟 江湖奇遇｜${chosenEnc.title}`, chosenEnc.desc, options);
+}
+
+function proceedAfterEncounter() {
+  const nextIndex = currentStageIndex + 1;
+  if (nextIndex >= DUNGEON_STAGES.length) {
+    resetGame();
+  } else {
+    startStage(nextIndex);
   }
 }
 
@@ -1667,7 +1760,8 @@ function bindEvents() {
     let lastHoverKey = "";
 
     elMatrixGrid.addEventListener("pointerdown", (e) => {
-      if (isStageEnded || currentPath.length >= 4) return;
+      if (isStageEnded) return;
+      if (currentPath.length >= 4) return;
       const target = e.target.closest(".matrix-tile");
       if (!target) return;
       const r = Number(target.dataset.r);
@@ -1679,7 +1773,8 @@ function bindEvents() {
     });
 
     elMatrixGrid.addEventListener("pointermove", (e) => {
-      if (!isDragging || isStageEnded || currentPath.length >= 4) return;
+      if (!isDragging || isStageEnded) return;
+      if (currentPath.length >= 4) return;
       const elem = document.elementFromPoint(e.clientX, e.clientY);
       if (!elem) return;
       const target = elem.closest(".matrix-tile");
