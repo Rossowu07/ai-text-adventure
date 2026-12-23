@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,7 @@ ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 NEEDS_DEV = os.environ.get("NEEDS_DEV", "false") == "true"
 NEEDS_ART = os.environ.get("NEEDS_ART", "false") == "true"
 MAX_ROUNDS = 5
+MAX_SAME_ERROR_STREAK = 2
 SCRIPT_TIMEOUT_SEC = 600
 
 DISCUSSION_HISTORY_PATH = "/tmp/discussion_history.txt"
@@ -38,6 +40,26 @@ FRONTEND_ZH_LINE_RE = re.compile(
 )
 JSON_LINE_RE = re.compile(r"\bline\s+(\d+)\s+column\s+\d+")
 SCENE_IMG_REF_RE = re.compile(r"assets/scenes/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)")
+CSS_CLASS_MENTION_RE = re.compile(r"\.([a-zA-Z_][a-zA-Z0-9_-]{2,})")
+
+E2E_FUNC_ROUTING = [
+    (
+        ("點擊選字", "退選", "四向移動", "拖曳", "滑動", "lastHoverKey", "pointerdown", "pointermove"),
+        ["bindEvents", "handleTileInteraction", "handleTileSelect", "clearSelection"],
+    ),
+    (
+        ("黑霧", "mist-covered", "方陣渲染", "方陣字元", "renderGridBoard"),
+        ["renderGridBoard", "startBountyFight", "generateMatrixGrid"],
+    ),
+    (
+        ("彈窗", "書卷", "showModal", "modal-close-btn", "stamp-claimed", "對比度", "排版重疊"),
+        ["showModal", "closeModal", "renderPatrolModal"],
+    ),
+    (
+        ("verifySelection", "鎖血", "傷害", "updateActionLog"),
+        ["verifySelection", "updateActionLog"],
+    ),
+]
 
 DEPT_NAME_MAP = {
     "agents/plan_agent.py": "企劃部",
@@ -54,13 +76,15 @@ TROUBLESHOOT_PROMPT = """
 你正在召集【企劃部、程式設計部、專職偵錯部】進行跨部門深入探討會議，務必找出根本原因並制定可執行的解決方案。
 
 判讀原則：
-- 請優先依據【原始錯誤與異常現象】、【報錯檔案關鍵片段（實際原始碼）】與【自動靜態線索】下判斷，切勿憑空猜測未出現的問題。
+- 請直接依據【原始錯誤與異常現象】、【報錯檔案關鍵片段（實際原始碼）】與【自動靜態線索】下判斷，切勿憑空猜測未出現的問題。
+- 若報錯為「疑似被截斷或只輸出局部片段（原 X 行 → 新 Y 行），已阻擋覆寫」，這代表程式部輸出不完整，**嚴禁建議調低 0.6 護欄閾值或修改 agents/dev_agent.py**；必須明確指示程式部下一輪完整保留所有既有函式、不省略任何程式碼，並僅針對本次需求做最小必要改動。
+- 若報錯來自 `[瀏覽器實測`，請優先核對診斷欄位中的 `可視=True/False`、`JS例外` 與下方擷取出的目標 JS 函式／CSS 規則實碼，指出確切缺失或錯誤邏輯。
 - 若錯誤清單包含多項 Bug，必須逐項給出具體修復指令，不可漏修任何一條。
 - Python 字串內出現全形中文引號「」完全合法；若看到 SyntaxError: invalid character '「'，應優先檢查上方是否漏關三引號或重複貼入舊段落，而不是把中文引號改成半形引號。
-- 程式部白名單僅允許修改 index.html、style.css、engine.js、data/story.json；若問題出在 agents/*.py，請明確指出需由董事長手動修復。
+- 程式部白名單僅允許修改 index.html、style.css、engine.js、data/story.json；若問題出在 agents/*.py（截斷護欄觸發除外），才明確指出需由董事長手動修復。
 
 請嚴格輸出以下繁體中文結構（精簡扼要，500 字以內）：
-1. 【問題根因分析】：逐條精準指出確切檔案、行號／選擇器與真實原因。
+1. 【問題根因分析】：逐條精準指出確切檔案、函式／行號／選擇器與真實原因。
 2. 【跨部門決議與具體修復步驟】：明確指示下一輪該修改哪個檔案、哪個函式或樣式，確保一次修齊。
 """
 
@@ -162,6 +186,104 @@ def read_file_snippet(raw_path: str, lineno: int, before: int = 15, after: int =
         body = lines[idx - 1][:160]
         formatted.append(f"{marker} {idx:>4} | {body}")
     return "\n".join(formatted)[:1800]
+
+
+def extract_js_function_snippet(func_name: str, max_lines: int = 75) -> str:
+    """依函式名稱從 engine.js 擷取完整函式實碼（含行號），解決 E2E 報錯無行號盲猜問題。"""
+    full_path = resolve_safe_repo_path("engine.js")
+    if not full_path:
+        return ""
+    try:
+        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except Exception:
+        return ""
+
+    pattern = re.compile(
+        rf"^\s*(?:async\s+)?(?:function\s+{re.escape(func_name)}\s*\(|(?:const|let|var)\s+{re.escape(func_name)}\s*=\s*(?:async\s*)?(?:\(|function))"
+    )
+    start_idx = -1
+    for i, line in enumerate(lines):
+        if pattern.search(line):
+            start_idx = i
+            break
+    if start_idx == -1:
+        return ""
+
+    depth = 0
+    seen_open = False
+    end_idx = min(len(lines) - 1, start_idx + max_lines - 1)
+    for i in range(start_idx, min(len(lines), start_idx + max_lines)):
+        code_part = re.sub(r"//.*$", "", lines[i])
+        opens = code_part.count("{")
+        closes = code_part.count("}")
+        if opens > 0:
+            seen_open = True
+        depth += opens - closes
+        end_idx = i
+        if seen_open and depth <= 0:
+            break
+
+    formatted = [f"檔案：engine.js 函式 `{func_name}`（第 {start_idx + 1}～{end_idx + 1} 行）"]
+    for idx in range(start_idx, end_idx + 1):
+        formatted.append(f"    {idx + 1:>4} | {lines[idx][:160]}")
+    return "\n".join(formatted)[:2200]
+
+
+def extract_css_rule_snippet(class_name: str, max_lines: int = 25) -> str:
+    """從 style.css 擷取指定 class 規則區塊供主管會診判讀對比度與定位。"""
+    full_path = resolve_safe_repo_path("style.css")
+    if not full_path:
+        return ""
+    try:
+        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except Exception:
+        return ""
+
+    pat = re.compile(rf"\.{re.escape(class_name)}(?![a-zA-Z0-9_-])")
+    for i, line in enumerate(lines):
+        if pat.search(line) and not line.strip().startswith("/*"):
+            end_idx = min(len(lines) - 1, i + max_lines - 1)
+            depth = 0
+            seen_open = False
+            for j in range(i, min(len(lines), i + max_lines)):
+                opens = lines[j].count("{")
+                closes = lines[j].count("}")
+                if opens > 0:
+                    seen_open = True
+                depth += opens - closes
+                end_idx = j
+                if seen_open and depth <= 0:
+                    break
+            formatted = [f"檔案：style.css 規則 `.{class_name}`（第 {i + 1}～{end_idx + 1} 行）"]
+            for idx in range(i, end_idx + 1):
+                formatted.append(f"    {idx + 1:>4} | {lines[idx][:160]}")
+            return "\n".join(formatted)[:900]
+    return ""
+
+
+def build_error_fingerprint(error_detail: str) -> str:
+    """
+    將報錯正規化為穩定指紋，用於判斷連續兩輪是否陷入相同錯誤鬼打牆：
+    去除浮動視窗座標、scrollY、具體行號與數字，保留核心錯誤項目集合。
+    """
+    text = (error_detail or "").strip()
+    for marker in ("DEBUG_FAILED:", "E2E_FAILED:", "ART_PARTIAL_FAILED:"):
+        idx = text.find(marker)
+        if idx != -1:
+            text = text[idx + len(marker) :]
+            break
+
+    # 去除視窗與座標等易微幅變動的診斷括號
+    text = re.sub(r"（視窗=[^）]*）", "", text)
+    text = re.sub(r"；視窗=[^）\n]*", "", text)
+    text = re.sub(r"第\s*\d+\s*行", "第N行", text)
+    text = re.sub(r"\b\d+(?:\.\d+)?\b", "N", text)
+
+    parts = sorted({re.sub(r"\s+", " ", p).strip()[:160] for p in text.split("||") if p.strip()})
+    canonical = " || ".join(parts) if parts else re.sub(r"\s+", " ", text)[:400]
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 def scan_python_anomalies(raw_path: str, lineno: int) -> list[str]:
@@ -284,7 +406,23 @@ def detect_fatal_agent_error(log_text: str) -> dict | None:
 
 
 def extract_error_snippets(error_detail: str) -> tuple[str, list[str]]:
-    """從錯誤訊息解析報錯檔案與行號，最多回傳 2 段關鍵原始碼與靜態線索。"""
+    """
+    從錯誤訊息解析報錯檔案與行號，並針對無行號的 Playwright E2E 報錯自動擷取
+    engine.js 目標函式實碼與 style.css 規則；同時防止將截斷護欄誤判為 dev_agent.py 故障。
+    """
+    blocks = []
+    all_hints = []
+
+    # 1. 截斷保護專屬處理：絕不把 dev_agent.py 護欄程式當作 Bug 來源餵給會診
+    if "疑似被截斷或只輸出局部片段" in error_detail:
+        all_hints.append(
+            "程式部輸出行數遠低於原檔 60%，已遭防截斷護欄阻擋並自動回滾。"
+            "此為模型單次輸出不完整所致，嚴禁建議修改 agents/dev_agent.py 或調低 0.6 閾值；"
+            "下一輪請明確要求程式部完整保留原檔全部函式，不可省略或刪減既有系統。"
+        )
+        return "", all_hints
+
+    # 2. 解析含明確行號的檔案片段
     targets = []
     seen = set()
 
@@ -314,14 +452,56 @@ def extract_error_snippets(error_detail: str) -> tuple[str, list[str]]:
         if m_json:
             add_target("data/story.json", int(m_json.group(1)))
 
-    blocks = []
-    all_hints = []
     for rel, ln in targets:
         snip = read_file_snippet(rel, ln, before=12, after=8)
         if snip:
             blocks.append(snip)
         if rel.endswith(".py"):
             all_hints.extend(scan_python_anomalies(rel, ln))
+
+    # 3. 針對無行號的 Playwright / 互動 / 彈窗報錯，自動抽出 engine.js 對應函式實碼
+    matched_funcs = []
+    for keywords, func_names in E2E_FUNC_ROUTING:
+        if any(kw in error_detail for kw in keywords):
+            for fn in func_names:
+                if fn not in matched_funcs:
+                    matched_funcs.append(fn)
+
+    total_fn_chars = 0
+    extracted_fn_count = 0
+    for fn in matched_funcs:
+        if extracted_fn_count >= 3 or total_fn_chars >= 4800:
+            break
+        snip = extract_js_function_snippet(fn, max_lines=75)
+        if snip:
+            blocks.append(snip)
+            total_fn_chars += len(snip)
+            extracted_fn_count += 1
+
+    # 4. 若報錯提及特定 CSS 類別，順帶抽出 style.css 對應規則
+    if any(kw in error_detail for kw in ("瀏覽器實測", "CSS Class", "對比度", "定位基準", "重疊", "mist-covered")):
+        seen_css = set()
+        css_count = 0
+        for cls in CSS_CLASS_MENTION_RE.findall(error_detail):
+            if cls in seen_css or css_count >= 2:
+                continue
+            if cls in ("js", "css", "html", "json", "py", "jpg", "png"):
+                continue
+            seen_css.add(cls)
+            csnip = extract_css_rule_snippet(cls)
+            if csnip:
+                blocks.append(csnip)
+                css_count += 1
+
+    if "可視=False" in error_detail:
+        all_hints.append(
+            "診斷顯示目標格處於可視範圍外（可視=False），請確認上方新增區塊高度是否過大把 #matrix-grid 擠出畫面。"
+        )
+    if "JS例外=" in error_detail:
+        all_hints.append(
+            "瀏覽器實測期間捕捉到實際 JS 執行期例外，請優先修復報錯訊息中列出的 JS 例外根因。"
+        )
+
     return "\n\n".join(blocks), all_hints
 
 
@@ -397,7 +577,6 @@ def run_dept_script(script_path: str, extra_env: dict = None) -> tuple[bool, str
     stderr = (proc.stderr or "").strip()
     parts = []
     if stdout:
-        # 完整保留 DEBUG_FAILED / E2E_FAILED 錯誤清單（上限 3500 字），避免截斷前半部 Bug
         marker_idx = -1
         for marker in ("DEBUG_FAILED:", "E2E_FAILED:", "ART_PARTIAL_FAILED:"):
             idx = stdout.find(marker)
@@ -413,27 +592,30 @@ def run_dept_script(script_path: str, extra_env: dict = None) -> tuple[bool, str
     return proc.returncode == 0, "\n".join(parts).strip()
 
 
-def deep_troubleshoot(dept_label: str, error_detail: str) -> str:
-    """AI 主管召集相關部門深入探討問題（延遲匯入 llm_client，優先讀取實際報錯檔關鍵片段）。"""
+def deep_troubleshoot(dept_label: str, error_detail: str, prev_attempts: list[str] = None) -> str:
+    """AI 主管召集相關部門深入探討問題（優先讀取實際報錯函式實碼與靜態線索）。"""
     error_snippets, anomaly_hints = extract_error_snippets(error_detail)
     context_blocks = []
+    if prev_attempts:
+        context_blocks.append(
+            "【前輪已嘗試但未解決的對策紀錄（本輪請切中核心、勿重複無效建議）】\n"
+            + "\n\n".join(prev_attempts[-2:])
+        )
     if error_snippets:
         context_blocks.append(f"【報錯檔案關鍵片段（實際原始碼）】\n{error_snippets}")
     if anomaly_hints:
         context_blocks.append("【自動靜態線索】\n" + "\n".join(f"- {h}" for h in anomaly_hints))
 
-    frontend_previews = []
-    for path in ["index.html", "style.css", "engine.js", "data/story.json"]:
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
-                text = f.read()
-            if path == "style.css" and len(text) > 1600:
-                preview = text[:600] + "\n/* ... */\n" + text[-1000:]
-                frontend_previews.append(f"=== {path}（頭尾摘要） ===\n{preview}")
-            else:
-                frontend_previews.append(f"=== {path}（前 1000 字） ===\n{text[:1000]}")
-    if frontend_previews:
-        context_blocks.append("【前端檔案摘要參考】\n" + "\n\n".join(frontend_previews))
+    # 若未抽出任何前端實碼片段，才補上精簡檔案頭尾摘要
+    if not error_snippets:
+        frontend_previews = []
+        for path in ["index.html", "style.css", "data/story.json"]:
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                frontend_previews.append(f"=== {path}（摘要） ===\n{text[:1000]}")
+        if frontend_previews:
+            context_blocks.append("【前端檔案摘要參考】\n" + "\n\n".join(frontend_previews))
 
     prompt = (
         f"【卡關部門】：{dept_label}\n"
@@ -564,7 +746,6 @@ def inspect_art() -> list[str]:
             if not is_valid_image_file(img):
                 missing.append(f"{sid}（{img}）")
 
-    # 補充掃描 data/story.json 其他區塊與 engine.js 引用的場景圖
     for ref in sorted(set(SCENE_IMG_REF_RE.findall(story_raw))):
         if ref not in seen_paths:
             seen_paths.add(ref)
@@ -586,12 +767,27 @@ def inspect_art() -> list[str]:
     return missing
 
 
+def compose_fix_hint(latest_resolution: str, history: list[str]) -> str:
+    """組合最新會診對策與前輪已失敗摘要，防止程式部重複無效修復。"""
+    if not history:
+        return latest_resolution
+    prev_block = "\n\n".join(history[-2:])
+    return (
+        f"【本輪最新修復對策（請優先執行）】\n{latest_resolution}\n\n"
+        f"【前輪已嘗試但仍未通過之紀錄（勿重複相同無效改法）】\n{prev_block}"
+    )
+
+
 def run_pipeline():
     source_body = load_source_body()
     dev_pending = NEEDS_DEV
     art_pending = NEEDS_ART or NEEDS_DEV
     plan_spec_text = ""
     dev_fix_hint = ""
+    dev_fix_history: list[str] = []
+    last_dev_fingerprint = ""
+    same_error_streak = 0
+    early_stopped_note = ""
     last_dev_summary = ""
     last_art_summary = ""
     discussion_logs = []
@@ -602,7 +798,7 @@ def run_pipeline():
         "美術設計部": "待執行" if art_pending else "無須異動",
     }
 
-    # 步驟 -1：開工前語法體檢（涵蓋共用模型引擎與無頭瀏覽器實測腳本）
+    # 步驟 -1：開工前語法體檢
     scripts_to_check = ["agents/llm_client.py"]
     if dev_pending:
         scripts_to_check.extend(
@@ -622,7 +818,6 @@ def run_pipeline():
             "🛑 開工前語法檢查未通過（已立即停機）",
         )
 
-    # 確保討論紀錄落盤，避免超長字串走環境變數觸發 E2BIG
     if source_body and not os.path.exists(DISCUSSION_HISTORY_PATH):
         try:
             with open(DISCUSSION_HISTORY_PATH, "w", encoding="utf-8") as f:
@@ -630,7 +825,7 @@ def run_pipeline():
         except Exception:
             pass
 
-    # 步驟 0：只要涉及遊戲開發或介面玩法修改，先由「企劃部」產出執行規格書
+    # 步驟 0：企劃部產出執行規格書
     if dev_pending:
         plan_env = {
             "PLAN_MODE": "spec",
@@ -659,9 +854,10 @@ def run_pipeline():
             except Exception:
                 pass
 
-    # 步驟 1~3：主管監督各部門施工、偵錯與問題深入探討（最多 3 輪）
+    # 步驟 1~5：主管監督各部門施工、偵錯與問題深入探討
     for round_idx in range(1, MAX_ROUNDS + 1):
         round_notes = []
+        round_dev_error = ""
 
         # 1. 督導程式設計部 ＋ 專職偵錯部
         if dev_pending:
@@ -688,10 +884,12 @@ def run_pipeline():
                         discussion_logs,
                         "🛑 腳本執行發生致命錯誤（已立即停機）",
                     )
+                round_dev_error = log
                 dept_status["程式設計部"] = "❌ 執行腳本異常"
                 dept_status["專職偵錯部"] = "⏸️ 等待程式部產出檔案後才能偵錯"
-                resolution = deep_troubleshoot("程式設計部（腳本執行異常）", log)
-                dev_fix_hint = resolution
+                resolution = deep_troubleshoot("程式設計部（腳本執行異常）", log, dev_fix_history)
+                dev_fix_hint = compose_fix_hint(resolution, dev_fix_history)
+                dev_fix_history.append(f"[第 {round_idx} 輪失敗對策] {resolution[:450]}")
                 last_dev_summary = "程式部執行腳本異常（詳見上方最後一輪會診根因）"
                 discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（程式部異常）\n{resolution}")
                 round_notes.append("💻 程式部：⚠️ 執行異常，主管已召集相關部門深入探討並制定修復對策")
@@ -702,6 +900,8 @@ def run_pipeline():
                     if dbg_ok:
                         dev_pending = False
                         last_dev_summary = ""
+                        last_dev_fingerprint = ""
+                        same_error_streak = 0
                         dept_status["程式設計部"] = "✅ 已依企劃規格完成前端與劇情更新"
                         dept_status["專職偵錯部"] = "✅ 通過資安、語法、DOM/CSS 對齊、無頭瀏覽器實測與邏輯偵錯"
                         round_notes.append("💻 程式部＋🐞 偵錯部：✅ 已完工並通過全套偵錯")
@@ -714,24 +914,48 @@ def run_pipeline():
                                 discussion_logs,
                                 "🛑 腳本執行發生致命錯誤（已立即停機）",
                             )
+                        round_dev_error = dbg_log
                         dept_status["程式設計部"] = "⚠️ 偵錯發現問題，修復中"
                         dept_status["專職偵錯部"] = "⚠️ 攔截到 Bug，退回重修"
-                        resolution = deep_troubleshoot("程式設計部＋專職偵錯部（Bug 會診）", dbg_log)
-                        dev_fix_hint = resolution
+                        resolution = deep_troubleshoot("程式設計部＋專職偵錯部（Bug 會診）", dbg_log, dev_fix_history)
+                        dev_fix_hint = compose_fix_hint(resolution, dev_fix_history)
+                        dev_fix_history.append(f"[第 {round_idx} 輪失敗對策] {resolution[:450]}")
                         last_dev_summary = "偵錯部未通過（詳見上方最後一輪會診根因）"
                         discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（偵錯部抓蟲會診）\n{resolution}")
                         round_notes.append("🐞 偵錯部：⚠️ 未通過，主管已召集相關部門會診並排入下一輪修正")
                 else:
                     raw_issue_str = "；".join(dev_issues)
+                    round_dev_error = raw_issue_str
                     dept_status["程式設計部"] = "⚠️ 劇情結構驗收未通過"
                     dept_status["專職偵錯部"] = "⏸️ 等待劇情結構修復後進入偵錯"
-                    resolution = deep_troubleshoot("企劃部＋程式設計部（劇情結構會診）", raw_issue_str)
-                    dev_fix_hint = resolution
+                    resolution = deep_troubleshoot("企劃部＋程式設計部（劇情結構會診）", raw_issue_str, dev_fix_history)
+                    dev_fix_hint = compose_fix_hint(resolution, dev_fix_history)
+                    dev_fix_history.append(f"[第 {round_idx} 輪失敗對策] {resolution[:450]}")
                     last_dev_summary = f"劇情結構未通過：{raw_issue_str}"
                     discussion_logs.append(f"#### 🔍 第 {round_idx} 輪跨部門探討（劇情結構會診）\n{resolution}")
                     round_notes.append("💻 程式部：⚠️ 劇情結構未通過，主管已召集企劃與程式部深入探討修正")
 
-        # 2. 督導美術設計部：務必等程式部與偵錯部完工（not dev_pending）再補畫新場景圖，避免漏圖
+            # 連續相同錯誤指紋提早煞車：避免重覆空轉消耗額度
+            if dev_pending and round_dev_error:
+                fp = build_error_fingerprint(round_dev_error)
+                if fp == last_dev_fingerprint:
+                    same_error_streak += 1
+                else:
+                    last_dev_fingerprint = fp
+                    same_error_streak = 1
+
+                if same_error_streak >= MAX_SAME_ERROR_STREAK:
+                    early_stopped_note = (
+                        f"第 {round_idx} 輪連續 {same_error_streak} 輪出現相同錯誤指紋（`{fp}`），"
+                        f"主管已啟動提早煞車，停止無效重試以節省額度。"
+                    )
+                    dept_status["程式設計部"] = "🛑 連續重複相同錯誤（已提早煞車）"
+                    dept_status["專職偵錯部"] = "🛑 連續攔截相同問題（轉人工排查）"
+                    last_dev_summary = early_stopped_note
+                    round_notes.append(f"🛑 主管煞車：{early_stopped_note}")
+                    break
+
+        # 2. 督導美術設計部：務必等程式部與偵錯部完工（not dev_pending）再補畫新場景圖
         if art_pending and not dev_pending:
             ok, log = run_dept_script("agents/art_agent.py")
             if not ok and "ART_PARTIAL_FAILED:" not in log:
@@ -795,7 +1019,8 @@ def run_pipeline():
         headline = f"✅ **【AI 主管工作狀況總報告：全部門順利完工】Issue #{ISSUE_NUMBER}**"
         next_step_note = "👉 **下一步**：系統正自動建立 Pull Request 並交由資安部體檢，稍後請董事長檢視 PR 審批合併。"
     else:
-        headline = f"⚠️ **【AI 主管工作狀況總報告：部分項目達督導上限】Issue #{ISSUE_NUMBER}**"
+        reason_tag = "觸發重複錯誤提早煞車" if early_stopped_note else "部分項目達督導上限"
+        headline = f"⚠️ **【AI 主管工作狀況總報告：{reason_tag}】Issue #{ISSUE_NUMBER}**"
         unresolved_md = "\n".join(f"- **{item}**" for item in unresolved)
         next_step_note = (
             f"### 🚨 仍待解決摘要\n{unresolved_md}\n"
