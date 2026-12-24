@@ -343,10 +343,11 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
 
                 reset_selection(page)
 
-            # 測試 4：巡檢書卷彈窗（關閉鈕、字色對比、卡片定位基準必檢與印章防重疊）
+            # 測試 4：巡檢書卷彈窗（相容 #patrol-entry-banner 與 #patrol-banner，必檢定位與對比度）
             bounty_entered = False
-            patrol_banner = page.locator("#patrol-banner")
+            patrol_banner = page.locator("#patrol-entry-banner, #patrol-banner")
             if patrol_banner.count() > 0 and patrol_banner.first.is_visible():
+                patrol_banner.first.scroll_into_view_if_needed()
                 patrol_banner.first.click()
                 page.wait_for_timeout(250)
 
@@ -409,6 +410,8 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                 elif close_btn.count() > 0 and close_btn.first.is_visible():
                     close_btn.first.click()
                     page.wait_for_timeout(200)
+            else:
+                warnings.append("未於頁面偵測到 #patrol-entry-banner 或 #patrol-banner，已略過巡檢書卷測試")
 
             # 測試 5：強制結算彈窗（驗證 showModal 隱藏關閉鈕且切換回一般主題對比度正常）
             has_show_modal = page.evaluate("() => typeof showModal === 'function'")
@@ -418,7 +421,7 @@ def run_e2e_checks() -> tuple[list[str], list[str]]:
                       showModal(
                         'E2E 強制結算測試',
                         '驗證強制結算視窗隱藏右上角關閉鈕且正文清晰可讀。',
-                        [{ text: '確認繼續', onClick: () => { if (typeof closeModal === 'function') closeModal(); } }]
+                        [{ label: '確認繼續', text: '確認繼續', onClick: () => { if (typeof closeModal === 'function') closeModal(); } }]
                       );
                     }"""
                 )
