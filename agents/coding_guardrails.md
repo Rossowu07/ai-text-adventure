@@ -15,3 +15,4 @@
 11. **戰報單行覆寫與函式統一**：`updateActionLog()` 為單行覆寫制，單次結算不可連續呼叫兩次導致重要提示被下一行洗掉（應合併為同一則文案）；全檔統一呼叫 `updateActionLog()`，嚴禁殘留舊函式 `setActionLog()`。
 12. **盤面重排與進度保留**：`generateMatrixGrid(gridSize, element, resetStageFlags = true)` 僅於開新關傳 `true`，戰鬥中重排傳 `false` 保留同關已破陣進度，且呼叫處必接收回傳矩陣寫回 `gridMatrix` 並重繪 `renderGridBoard()`。
 13. **完整輸出與宣告衛生**：全域變數皆須明確以 `let`/`const` 宣告且不可重複宣告；`dataset.r`/`dataset.c` 全檔命名一致；`engine.js` 嚴禁輸出含 `// ...` 的局部殘骸，必保留 `DOMContentLoaded`、`matrix-grid`、`scene-image` 等核心入口與既有功能。
+14. **唯讀靜態資料層隔離（`data/game_data.js`）**：`ELEMENT_META`、`ALL_IDIOMS`、`EXTRA_GENERAL_IDIOMS`、`GENERAL_IDIOMS_MAP`、`FILLER_CHARS`、`FALLBACK_STORY`、`DUNGEON_STAGES`、`DEFAULT_SLOT_CHARS`、`PATROL_STORAGE_KEY` 已由 `data/game_data.js` 先行全域載入；`engine.js` 應直接使用這些常數，嚴禁以 `const`/`let`/`var` 重複宣告同名識別符；`index.html` 必須維持 `<script src="data/game_data.js"></script>` 置於 `<script src="engine.js"></script>` 正上方。
