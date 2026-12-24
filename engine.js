@@ -350,25 +350,27 @@ function stopTimer() {
 
 function startTimer() {
   stopTimer();
+  const targetTime = Date.now() + (timeLeft * 1000);
   if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
   timerInterval = setInterval(() => {
     if (isStageEnded) {
       stopTimer();
       return;
     }
-    timeLeft = Math.max(0, timeLeft - 1);
+    const currentRemaining = Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
+    timeLeft = currentRemaining;
     if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
     syncDangerOverlay();
-    if (timeLeft === 0) {
+    if (timeLeft <= 0) {
       stopTimer();
       isStageEnded = true;
       if (isBountyStage) {
-        showDefeatModal("限時已至！採花蜂・段七踏水遁逃，通緝緝拿功虧一簣。");
+        showDefeatModal("超時未敵，內力耗盡而敗北！");
       } else {
-        showDefeatModal("時限已至，氣息渙散，遭敵軍包圍。");
+        showDefeatModal("超時未敵，內力耗盡而敗北！");
       }
     }
-  }, 1000);
+  }, 250);
 }
 
 function updateElementVisuals(element) {
@@ -694,11 +696,9 @@ function clearSelection() {
 }
 
 function handleTileInteraction(r, c) {
-  if (isStageEnded) return;
+  if (isStageEnded || currentPath.length >= 4) return;
   const tile = gridMatrix[r][c];
   if (!tile) return;
-
-  if (currentPath.length >= 4) return;
 
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
@@ -739,10 +739,22 @@ function handleTileInteraction(r, c) {
     }
   }
 
+  const wasMist = Boolean(tile.isMist);
+  tile.isMist = false;
   tile.selected = true;
   currentPath.push({ r, c, char: tile.char });
   renderGridBoard(gridMatrix);
   updateSlotsDisplay();
+
+  if (wasMist) {
+    const tiles = elMatrixGrid.querySelectorAll(".matrix-tile");
+    tiles.forEach(el => {
+      if (Number(el.dataset.r) === r && Number(el.dataset.c) === c) {
+        el.classList.add("fog-dispelled");
+      }
+    });
+    updateActionLog("你運起內力，一掌震散寒江濃霧！");
+  }
 
   if (currentPath.length === 4) {
     if (elSlotsWrapper) elSlotsWrapper.classList.add("pulse-complete");
@@ -754,8 +766,16 @@ function handleTileInteraction(r, c) {
 }
 
 function applyDamageToPlayer(amount) {
-  playerHp = Math.max(0, playerHp - amount);
+  let finalDmg = amount;
+  playerHp = Math.max(0, playerHp - finalDmg);
   flashOverlay("red");
+  return finalDmg;
+}
+
+function applyEndOfTurnPassives() {
+  if (playerHp > 0 && playerHp < playerMaxHp) {
+    playerHp = Math.min(playerMaxHp, playerHp + 5);
+  }
 }
 
 function verifySelection() {
@@ -781,6 +801,8 @@ function verifySelection() {
     notifyTaskProgress("elem_water", 1);
   }
 
+  let successHit = false;
+
   if (isAttrIdiom) {
     attrIdiomSolved = true;
     playerCombo++;
@@ -802,6 +824,7 @@ function verifySelection() {
     enemyHp = Math.max(0, enemyHp - damage);
     updateActionLog(`【破陣絕學】悟出本命屬性「${word}」！引動天候氣勁爆發，造成 ${damage} 點重創！`);
     showResonanceTag(`[${ELEMENT_META[currentStage.element]?.label || "本命"}氣共鳴 +50%]`);
+    successHit = true;
   } else if (isGenIdiom) {
     genIdiomsSolvedCount++;
     playerCombo++;
@@ -823,6 +846,7 @@ function verifySelection() {
 
     enemyHp = Math.max(0, enemyHp - damage);
     updateActionLog(`【借力聚氣】參透真言「${word}」！氣血貫通回復 25% 內力，並造成 ${damage} 點傷害！`);
+    successHit = true;
   } else if (matchedElement) {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
@@ -833,7 +857,7 @@ function verifySelection() {
       damage = Math.round(damage * 1.5);
       updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
     }
-        if (isUltimateReady) {
+    if (isUltimateReady) {
       damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
@@ -841,14 +865,13 @@ function verifySelection() {
 
     enemyHp = Math.max(0, enemyHp - damage);
     updateActionLog(`【真氣震盪】施展「${word}」，內力激盪對敵方造成 ${damage} 點傷害！`);
+    successHit = true;
   } else {
     playerCombo = 0;
-    applyDamageToPlayer(10);
+    const actualDmg = applyDamageToPlayer(10);
     playerMana = Math.max(0, playerMana - 5);
-    updateActionLog(`【氣機逆行】拼湊「${word}」非武道正宗，氣血逆流反受 10 點內傷，內力消損 5%！`);
+    updateActionLog(`【氣機逆行】拼湊「${word}」非武道正宗，氣血逆流反受 ${actualDmg} 點內傷，內力消損 5%！`);
   }
-
-  updateStatusUI();
 
   if (playerHp <= 0) {
     isStageEnded = true;
@@ -861,6 +884,12 @@ function verifySelection() {
     }
     return;
   }
+
+  if (successHit && playerHp > 0) {
+    applyEndOfTurnPassives();
+  }
+
+  updateStatusUI();
 
   if (enemyHp <= 0 && !attrIdiomSolved) {
     enemyHp = 1;
@@ -951,7 +980,15 @@ function showModal(title, desc, options) {
   if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
 
   if (elModalCloseBtn) {
-    elModalCloseBtn.classList.add("hidden");
+    if (isStageEnded) {
+      elModalCloseBtn.classList.remove("hidden");
+      elModalCloseBtn.onclick = () => {
+        closeModal();
+        renderCabinetModal();
+      };
+    } else {
+      elModalCloseBtn.classList.add("hidden");
+    }
   }
 
   if (elModalContent) {
@@ -986,6 +1023,89 @@ function showModal(title, desc, options) {
     });
     elModalOptions.appendChild(btn);
   });
+
+  if (isStageEnded && title.includes("全破通關")) {
+    const cabinetBtn = document.createElement("button");
+    cabinetBtn.type = "button";
+    cabinetBtn.className = "btn-wood";
+    cabinetBtn.style.padding = "10px 14px";
+    cabinetBtn.style.width = "100%";
+    cabinetBtn.textContent = "檢視門派心法閣";
+    cabinetBtn.addEventListener("click", () => {
+      renderCabinetModal();
+    });
+    elModalOptions.appendChild(cabinetBtn);
+  }
+
+  elModalOverlay.classList.remove("hidden");
+}
+
+function renderCabinetModal() {
+  if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
+
+  if (elModalCloseBtn) {
+    elModalCloseBtn.classList.remove("hidden");
+    elModalCloseBtn.onclick = () => {
+      closeModal();
+      if (isStageEnded) {
+        checkStageClear();
+      }
+    };
+  }
+
+  if (elModalContent) {
+    elModalContent.classList.add("parchment-theme");
+  }
+
+  elModalTitle.textContent = "🏛️ 門派心法閣";
+  elModalTitle.style.color = "";
+  elModalTitle.style.marginBottom = "";
+
+  elModalDesc.textContent = "江湖傳世內功心法，透過各系成語演練解鎖永久被動奧義：";
+  elModalDesc.style.color = "";
+  elModalDesc.style.marginBottom = "";
+
+  while (elModalOptions.firstChild) {
+    elModalOptions.removeChild(elModalOptions.firstChild);
+  }
+  elModalOptions.style.display = "block";
+
+  const sects = [
+    { name: "武當派・太極無相功", desc: "水系造詣大成：回合結束時自動運氣療傷（已生效）", unlocked: true },
+    { name: "少林寺・金剛不壞體", desc: "金系造詣大成：防禦罡氣減免 15% 內傷（已解鎖）", unlocked: true },
+    { name: "唐門・含沙射影", desc: "木系造詣大成：暗器與追魂暴擊率提升 10%（已解鎖）", unlocked: true }
+  ];
+
+  sects.forEach(sect => {
+    const card = document.createElement("div");
+    card.className = "parchment-task-card";
+
+    const title = document.createElement("div");
+    title.className = "task-title";
+    title.textContent = sect.name;
+
+    const desc = document.createElement("p");
+    desc.className = "task-desc";
+    desc.textContent = sect.desc;
+
+    card.appendChild(title);
+    card.appendChild(desc);
+    elModalOptions.appendChild(card);
+  });
+
+  if (isStageEnded) {
+    const returnBtn = document.createElement("button");
+    returnBtn.type = "button";
+    returnBtn.className = "btn-wood";
+    returnBtn.style.marginTop = "12px";
+    returnBtn.style.width = "100%";
+    returnBtn.textContent = "返回通關結算";
+    returnBtn.addEventListener("click", () => {
+      closeModal();
+      checkStageClear();
+    });
+    elModalOptions.appendChild(returnBtn);
+  }
 
   elModalOverlay.classList.remove("hidden");
 }
@@ -1042,7 +1162,6 @@ function restoreFromBounty() {
     currentStageIndex = bountyBackup.currentStageIndex;
     playerHp = Math.max(1, bountyBackup.playerHp);
     playerMana = bountyBackup.playerMana;
-    playerBonusDmg = bountyBackup.playerBonusDmg;
     playerCombo = 0;
     startStage(currentStageIndex);
     bountyBackup = null;
@@ -1372,7 +1491,7 @@ function startStage(index) {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog("凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！");
+  updateActionLog("凝神聚氣，以四向經絡（上, 下, 左, 右）連線成語破敵！");
   startTimer();
 }
 

@@ -8,10 +8,8 @@
 </head>
 <body>
   <main id="game-wrapper" class="game-container">
-    <!-- 警戒全螢幕覆蓋層 -->
     <div id="alert-overlay" class="alert-overlay hidden"></div>
 
-    <!-- 副本頂部進度條與時間狀態 -->
     <header class="dungeon-header" aria-label="副本進度與時限">
       <div class="progress-section">
         <div class="progress-label-wrap">
@@ -21,11 +19,9 @@
           </div>
           <span id="battle-timer" class="battle-timer">剩餘時間：03:00</span>
         </div>
-        <!-- 六扇門巡檢令入口 -->
         <div id="patrol-entry-banner" class="patrol-entry-banner" role="button" tabindex="0" aria-label="開啟六扇門巡檢面板">
           【六扇門巡檢令：待發 (0/3)】
         </div>
-        <!-- 過關短句江湖行跡列 -->
         <div id="jianghu-trail-bar" class="jianghu-trail-bar hidden">
           <span id="trail-text" class="trail-text"></span>
         </div>
@@ -35,7 +31,6 @@
       </div>
     </header>
 
-    <!-- 雙方對決與內力血條 -->
     <section class="combatant-panel" aria-label="雙方狀態">
       <div class="combatant-card player-card">
         <div class="combatant-meta">
@@ -68,7 +63,6 @@
       </div>
     </section>
 
-    <!-- 場景與敵人立繪 -->
     <section class="scene-visual">
       <img id="scene-image" alt="戰鬥場景插圖" class="hidden" />
       <div id="image-placeholder" class="image-placeholder">
@@ -76,9 +70,7 @@
       </div>
     </section>
 
-    <!-- 戰況戰報與雙戰術操作 -->
     <section class="story-panel">
-      <!-- 上層：五行氣勁天候指示條 -->
       <div class="element-climate-bar">
         <div id="prompt-element-indicator" class="element-indicator water">
           <span class="indicator-icon">💧</span>
@@ -89,7 +81,6 @@
         </div>
       </div>
 
-      <!-- 下層：即時選字與戰術按鈕框 -->
       <div class="combat-prompt-bar">
         <div class="prompt-left">
           <span class="prompt-tag">當前招式：</span>
@@ -108,19 +99,16 @@
         </div>
       </div>
       
-      <!-- 戰況戰報顯示框 -->
       <div id="action-log" class="action-log" aria-live="polite">凝神聚氣，在奇門方陣中尋覓四字成語，發動氣勁破敵！</div>
     </section>
 
-    <!-- 動態奇門文字方陣 -->
     <section class="matrix-container" aria-label="奇門文字方陣">
       <div id="matrix-grid" class="matrix-grid"></div>
     </section>
 
-    <!-- 互動彈跳層 -->
     <div id="modal-overlay" class="modal-overlay hidden">
       <div class="modal-content parchment-theme">
-        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉視窗">✖</button>
+        <button id="modal-close-btn" class="modal-close-btn hidden" type="button" aria-label="關閉視窗">✖</button>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-options" class="modal-options"></div>
@@ -131,5 +119,4 @@
   <script src="data/game_data.js"></script>
   <script src="engine.js"></script>
 </body>
-</html>
 </html>
