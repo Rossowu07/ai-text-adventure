@@ -6,6 +6,7 @@ from llm_client import call_gemini
 ALLOWED_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
 WRITE_ORDER = ["data/story.json", "index.html", "style.css", "engine.js"]
 GUARDRAILS_PATH = "agents/coding_guardrails.md"
+GAME_DATA_PATH = "data/game_data.js"
 
 FORBIDDEN_RULES = [
     (re.compile(r"\.innerHTML\s*\+?="), "禁止使用 innerHTML = 或 +="),
@@ -19,6 +20,7 @@ PLAN_FILES_PROMPT = """
 你是武俠文字冒險網頁遊戲的「程式設計部主管」。
 請閱讀企劃規格書與修復對策，決定本次需要修改哪些前端檔案。
 僅允許從以下清單挑選：["index.html", "style.css", "engine.js", "data/story.json"]
+（注意：data/game_data.js 為唯讀靜態資料層，不在修改清單內。）
 
 請嚴格輸出精簡 JSON（只列檔名與摘要，不要輸出程式碼）：
 {
@@ -34,10 +36,11 @@ SINGLE_FILE_PROMPT = """
 嚴格規則：
 1. 資安紅線：engine.js 與 index.html 嚴禁出現 innerHTML（含 = 與 +=）、outerHTML、eval()、document.write()、insertAdjacentHTML()（包含任何註解或舊程式碼中都必須徹底刪除），一律改用 textContent、document.createElement、replaceChildren 與明確的 if/switch 邏輯。
 2. 劇情結構硬性規範：若目標為 data/story.json，最外層必須是 JSON 物件（dict），且必須包含 "scenes" 物件（例如 {{"scenes": {{"start": {{"title": "場景標題", "text": "劇情描述", "image": "assets/scenes/start.jpg", "choices": [{{"text": "選項文字", "next_scene": "next_id"}}]}}}}}}），嚴禁輸出最外層為陣列 [...] 的格式；所有 next_scene 皆須對應到 scenes 中存在的節點。
-3. 跨檔契約 100% 對齊：
+3. 跨檔契約與資料層隔離：
    - 系統已依照 data/story.json -> index.html -> style.css -> engine.js 的順序逐檔更新磁碟，下方【目前遊戲檔案現況】已是最新剛寫入的版本。
+   - 寫 index.html 時，必須保留 <script src="data/game_data.js"></script> 位於 <script src="engine.js"></script> 正上方。
    - 寫 style.css 時，必須完整定義新版 index.html 與規格書契約表中的所有 class（含 position: relative、雙主題字色對比、.hidden 等）。
-   - 寫 engine.js 時，每個 getElementById() 必須存在於新版 index.html，每個 className / classList.add() 寫入的 class 必須逐字存在於新版 style.css；統一呼叫 updateActionLog()（嚴禁殘留 setActionLog）；嚴禁重複宣告 let/const。
+   - 寫 engine.js 時，每個 getElementById() 必須存在於新版 index.html，每個 className / classList.add() 寫入的 class 必須逐字存在於新版 style.css；統一呼叫 updateActionLog()（嚴禁殘留 setActionLog）；嚴禁重新宣告任何已在 data/game_data.js 宣告之全域常數（如 ELEMENT_META、ALL_IDIOMS、DUNGEON_STAGES、FALLBACK_STORY 等），亦嚴禁在 engine.js 內部重複宣告同名 let/const。
 4. 完整性紅線：必須輸出「{target_file}」的完整純原始碼，嚴禁使用「// ... 省略」或僅輸出局部片段；不可刪除既有核心功能、DOMContentLoaded 入口與互動防抖邏輯；不要加上任何解釋文字或 Markdown 標記。
 """
 
@@ -112,6 +115,20 @@ def load_guardrails() -> str:
     return ""
 
 
+def summarize_game_data() -> str:
+    if not os.path.exists(GAME_DATA_PATH):
+        return ""
+    with open(GAME_DATA_PATH, "r", encoding="utf-8", errors="replace") as f:
+        content = f.read()
+    symbols = re.findall(r"^(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b", content, re.MULTILINE)
+    if not symbols:
+        return ""
+    return (
+        f"檔案：{GAME_DATA_PATH}（唯讀靜態資料層，已由 index.html 在 engine.js 之前全域載入）\n"
+        f"已宣告常數清單（engine.js 直接讀取即可，嚴禁重複宣告）：{', '.join(symbols)}"
+    )
+
+
 def load_current_files() -> str:
     blocks = []
     for path in WRITE_ORDER:
@@ -150,11 +167,13 @@ def build_context(
     fix_hint: str,
     current_codebase: str,
     guardrails: str,
+    game_data_summary: str,
     written_files: list[str] = None,
 ) -> str:
     plan_section = f"\n【企劃部《遊戲企劃執行規格書》】：\n{plan_spec}\n" if plan_spec else ""
     fix_section = f"\n【AI 主管跨部門會診修復對策（務必優先解決）】：\n{fix_hint}\n" if fix_hint else ""
     guardrail_section = f"\n【團隊前端開發防呆鐵律（必須嚴格遵守）】：\n{guardrails}\n" if guardrails else ""
+    data_section = f"\n【唯讀靜態資料層摘要（切勿於 engine.js 重複宣告）】：\n{game_data_summary}\n" if game_data_summary else ""
     written_section = (
         f"\n【本輪剛寫入磁碟之最新檔案（下方原始碼已即時刷新，請嚴格對齊其中的 DOM ID 與 CSS Class）】：{written_files}\n"
         if written_files
@@ -165,6 +184,7 @@ def build_context(
         f"{plan_section}"
         f"{fix_section}"
         f"{guardrail_section}"
+        f"{data_section}"
         f"{written_section}\n"
         f"【原始背景紀錄】：\n{issue_body[:25000]}\n\n"
         f"【目前遊戲檔案現況（最新磁碟版本）】：\n{current_codebase}"
@@ -177,9 +197,10 @@ def main():
     plan_spec = read_text_from_file_or_env("PLAN_SPEC_FILE", "PLAN_SPEC")
     fix_hint = read_text_from_file_or_env("FIX_HINT_FILE", "FIX_HINT")
     guardrails = load_guardrails()
+    game_data_summary = summarize_game_data()
 
     initial_context = build_context(
-        issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails
+        issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails, game_data_summary
     )
 
     plan_raw = call_gemini(
@@ -199,7 +220,7 @@ def main():
         for path in targets:
             print(f"[DEV] 正在單獨生成檔案（滾動上下文刷新中）：{path}...")
             latest_context = build_context(
-                issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails, written
+                issue_title, issue_body, plan_spec, fix_hint, load_current_files(), guardrails, game_data_summary, written
             )
             file_prompt = f"目標修改檔案：{path}\n\n{latest_context}"
 
