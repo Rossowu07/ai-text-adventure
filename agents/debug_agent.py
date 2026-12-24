@@ -7,10 +7,12 @@ from llm_client import call_gemini
 GUARDRAILS_PATH = "agents/coding_guardrails.md"
 E2E_SCRIPT_PATH = "agents/e2e_browser_test.py"
 GAME_DATA_PATH = "data/game_data.js"
+PLAN_SPEC_PATH = "/tmp/plan_spec.txt"
+TARGET_FRONTEND_FILES = ["index.html", "style.css", "engine.js", "data/story.json"]
 
 SYSTEM_PROMPT = """
 你是武俠文字冒險網頁遊戲的「專職偵錯部（QA & Debug Agent）」。
-請同時審查 index.html、style.css、engine.js 與 data/story.json，並對照【團隊前端開發防呆鐵律】與【data/game_data.js 唯讀全域常數清單】逐項執行以下 7 點結構化檢查：
+請同時審查 index.html、style.css、engine.js 與 data/story.json，並對照【團隊前端開發防呆鐵律】、【data/game_data.js 唯讀全域常數清單】，以及（若有提供）【本次企劃執行規格書與實際 git diff】，逐項執行以下 8 點結構化檢查：
 
 1. 【彈窗與狀態機防死鎖】：檢查所有會設定 isStageEnded = true 或停止計時器的強制結算／過關／戰敗／奇遇彈窗（如 showModal()），是否確實隱藏右上角關閉鈕（#modal-close-btn）；僅查詢類書卷彈窗（如 renderPatrolModal()）才可顯示關閉鈕。
 2. 【定位、字色對比與遮罩揭字】：檢查 position: absolute 印章或裝飾之父容器是否設定 position: relative；淺米色書卷主題內的正文與按鈕字色是否與底色具高對比（不可淺字配淺底）；黑霧格（tile.isMist）於 tile.selected === true 時是否移除 mist-covered 並顯示真實字元。
@@ -19,13 +21,17 @@ SYSTEM_PROMPT = """
 5. 【數值公式、條件運算子與備份邊界】：檢查是否有 || 與 && 誤用（例如非水系誤觸發水系加成）、絕學倍傷是否先算完再扣 enemyHp、臨時關卡備份還原是否誤覆蓋永久成長數值（如 playerBonusDmg）、單次流程是否連呼兩次 updateActionLog() 導致前句被瞬間覆寫。
 6. 【盤面重排與鎖血保護】：檢查命中成語重排盤面時是否接住 generateMatrixGrid 回傳值並重繪、同關破陣進度是否誤歸零；鎖血 enemyHp = 1 後是否呼叫 updateStatusUI() 與 clearSelection() 且文案無劇透正解成語。
 7. 【跨檔命名與宣告衛生】：檢查有無重複宣告或未宣告的全域變數（列於 data/game_data.js 全域常數清單者屬合法外部定義，不可誤判為未定義）、未定義 CSS 類別（參考系統附帶的 HTML/CSS 線索）、或按鈕事件無效／劇情死路。
+8. 【需求規格與實際 Diff 實作驗收（嚴防空殼 PR）】：若下方附有【本次企劃執行規格書】與【本次實際 git diff】，必須逐條核對規格書中的核心功能、指定 CSS 選擇器與互動回饋是否確實落實於本次變更中：
+   - 若規格要求調整特定樣式（例如 .mist-covered）或特定互動邏輯（例如 engine.js 無效點擊震動／新系統），但對應檔案為「零異動」或 git diff 僅刪除註解、新增無關類別，必須判定不通過並於 missing_requirements 明確列出缺漏項目與目標檔案。
+   - 若未提供規格書（純健康度檢查模式），missing_requirements 輸出空陣列 [] 即可。
 
 嚴格輸出 JSON 格式：
 {
   "passed": true 或 false,
-  "bugs": ["若發現明確可重現的程式、介面跑版或邏輯 Bug，請寫明【檔案、函式／選擇器、確切問題與修正方式】；無 Bug 則為空陣列 []"]
+  "bugs": ["若發現明確可重現的程式、介面跑版或邏輯 Bug，請寫明【檔案、函式／選擇器、確切問題與修正方式】；無 Bug 則為空陣列 []"],
+  "missing_requirements": ["對照企劃規格書與 git diff，若有任何核心需求未實作或對應檔案零異動，請逐條寫明【缺漏需求、應修改檔案與目標函式／選擇器】；全數落實或無規格書則為空陣列 []"]
 }
-注意：僅回報「明確的程式、排版故障或邏輯錯誤」，不要針對純主觀美感判定不通過。
+注意：僅回報「明確的程式、排版故障、邏輯錯誤或規格核心需求漏做」，不要針對純主觀美感判定不通過。
 """
 
 FORBIDDEN_JS_PATTERNS = [
@@ -66,6 +72,118 @@ def load_guardrails() -> str:
     return ""
 
 
+def load_plan_spec() -> str:
+    """讀取本輪企劃規格書（優先讀 /tmp/plan_spec.txt，備援讀環境變數 PLAN_SPEC）。"""
+    spec_path = os.environ.get("PLAN_SPEC_FILE", PLAN_SPEC_PATH).strip() or PLAN_SPEC_PATH
+    if os.path.isfile(spec_path):
+        try:
+            with open(spec_path, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read().strip()
+            if content:
+                return content
+        except Exception as e:
+            print(f"[DEBUG] 讀取規格書失敗（{e}），將改以環境變數備援。")
+    return os.environ.get("PLAN_SPEC", "").strip()
+
+
+def run_git_cmd(args: list[str]) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    if proc.returncode != 0:
+        return False, (proc.stderr or proc.stdout or "").strip()
+    return True, proc.stdout or ""
+
+
+def get_frontend_git_diff() -> dict:
+    """取得工作目錄前端檔案與 HEAD 的實際 git diff 資訊，供空殼 PR 靜態攔截與 AI 需求驗收。"""
+    existing_targets = [p for p in TARGET_FRONTEND_FILES if os.path.exists(p)]
+    ok_names, names_out = run_git_cmd(["diff", "--name-only", "--", *existing_targets])
+    if not ok_names:
+        return {
+            "available": False,
+            "error": names_out,
+            "changed_files": [],
+            "unchanged_files": existing_targets,
+            "stat": "",
+            "diff": "",
+        }
+
+    changed_files = [ln.strip() for ln in names_out.splitlines() if ln.strip()]
+    unchanged_files = [p for p in existing_targets if p not in changed_files]
+    _, stat_out = run_git_cmd(["diff", "--stat", "--", *existing_targets])
+    _, diff_out = run_git_cmd(["diff", "-U3", "--", *existing_targets])
+
+    return {
+        "available": True,
+        "error": "",
+        "changed_files": changed_files,
+        "unchanged_files": unchanged_files,
+        "stat": stat_out.strip(),
+        "diff": diff_out.strip(),
+    }
+
+
+def is_substantive_code_line(raw_line: str) -> bool:
+    """判定 diff 中單行增減內容是否包含實質程式碼（排除純空白與純註解行）。"""
+    body = raw_line.strip()
+    if not body:
+        return False
+    # 移除單行內嵌區塊註解後再檢查
+    body = re.sub(r"/\*.*?\*/", "", body).strip()
+    body = re.sub(r"<!--.*?-->", "", body).strip()
+    if not body:
+        return False
+    if body.startswith(("//", "/*", "*", "*/", "<!--", "-->")):
+        return False
+    return True
+
+
+def check_meaningful_diff(plan_spec: str, diff_info: dict) -> list[str]:
+    """前置空殼 PR 攔截：有企劃規格書時，git diff 不得為空或僅改動註解／空白。"""
+    if not plan_spec:
+        print("[DEBUG] 未偵測到企劃規格書（/tmp/plan_spec.txt），略過需求變更比對，僅執行健康度檢查。")
+        return []
+
+    if not diff_info.get("available"):
+        print(f"[DEBUG] 無法取得 git diff（{diff_info.get('error', '')}），將直接交由 AI 對照規格書審查。")
+        return []
+
+    diff_text = diff_info.get("diff", "")
+    changed_files = diff_info.get("changed_files", [])
+    if not changed_files or not diff_text:
+        return [
+            "[需求驗收失敗] 本次開發對前端檔案（index.html / style.css / engine.js / data/story.json）"
+            "未產生任何程式碼異動（git diff 為空），請依企劃執行規格書確實修改對應檔案。"
+        ]
+
+    added_code = 0
+    deleted_code = 0
+    for line in diff_text.splitlines():
+        if line.startswith(("+++", "---", "@@")):
+            continue
+        if line.startswith("+") and is_substantive_code_line(line[1:]):
+            added_code += 1
+        elif line.startswith("-") and is_substantive_code_line(line[1:]):
+            deleted_code += 1
+
+    if added_code == 0 and deleted_code == 0:
+        return [
+            f"[需求驗收失敗] 本次 git diff（異動檔案：{', '.join(changed_files)}）僅包含註解或空白異動，"
+            f"完全沒有任何實質程式碼新增或修改，已攔截空殼變更。請依規格書落實目標功能與樣式。"
+        ]
+
+    return []
+
+
 def extract_top_level_decls(path: str) -> list[tuple[str, int]]:
     if not os.path.exists(path):
         return []
@@ -80,7 +198,7 @@ def extract_top_level_decls(path: str) -> list[tuple[str, int]]:
 
 def check_security_rules() -> list[str]:
     errors = []
-    scan_files = ["index.html", "style.css", "engine.js", "data/story.json", GAME_DATA_PATH]
+    scan_files = [*TARGET_FRONTEND_FILES, GAME_DATA_PATH]
     for path in scan_files:
         if not os.path.exists(path):
             continue
@@ -241,9 +359,11 @@ def check_css_class_alignment() -> tuple[list[str], list[str]]:
     clean_css = re.sub(r"url\([^)]*\)", "", clean_css)
     clean_css = re.sub(r'["\'][^"\']*["\']', "", clean_css)
 
-    if clean_css.count("{") != clean_css.count("}"):
+    open_cnt = clean_css.count("{")
+    close_cnt = clean_css.count("}")
+    if open_cnt != close_cnt:
         hard_errors.append(
-            f"[style.css] CSS 大括號不平衡（'{{'={clean_css.count('{')} vs '}}'={clean_css.count('}')}），疑似語法截斷"
+            f"[style.css] CSS 大括號不平衡（左括號={open_cnt} vs 右括號={close_cnt}），疑似語法截斷"
         )
 
     css_classes = set(re.findall(r"\.([a-zA-Z_][a-zA-Z0-9_-]*)", clean_css))
@@ -323,7 +443,7 @@ def check_browser_e2e() -> list[str]:
     return [f"[瀏覽器實測異常]\n{combined[-1200:]}"]
 
 
-def check_ai_logic(advisory_hints: list[str]) -> list[str]:
+def check_ai_logic(advisory_hints: list[str], plan_spec: str, diff_info: dict) -> list[str]:
     files_text = []
     guardrails = load_guardrails()
     if guardrails:
@@ -336,10 +456,30 @@ def check_ai_logic(advisory_hints: list[str]) -> list[str]:
             f"{', '.join(data_symbols)}\n"
         )
 
+    if plan_spec:
+        files_text.append(
+            f"=== 本次企劃執行規格書（請逐條核對是否於下方 git diff 中實作） ===\n"
+            f"{plan_spec[:12000]}\n"
+        )
+        if diff_info.get("available"):
+            changed_str = ", ".join(diff_info.get("changed_files") or []) or "無"
+            unchanged_str = ", ".join(diff_info.get("unchanged_files") or []) or "無"
+            diff_body = diff_info.get("diff", "")
+            diff_preview = diff_body[:16000]
+            if len(diff_body) > 16000:
+                diff_preview += f"\n...（Diff 總長 {len(diff_body)} 字，已截斷顯示前 16000 字）"
+            files_text.append(
+                f"=== 本次實際程式碼異動清單與 git diff ===\n"
+                f"- 本次有異動檔案：{changed_str}\n"
+                f"- 本次零異動檔案：{unchanged_str}\n"
+                f"- 異動統計：\n{diff_info.get('stat', '無')}\n\n"
+                f"{diff_preview}\n"
+            )
+
     if advisory_hints:
         files_text.append("=== 靜態預檢輔助線索 ===\n" + "\n".join(f"- {h}" for h in advisory_hints) + "\n")
 
-    for path in ["index.html", "style.css", "engine.js", "data/story.json"]:
+    for path in TARGET_FRONTEND_FILES:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as f:
                 files_text.append(f"=== {path} ===\n{f.read()}\n")
@@ -355,13 +495,28 @@ def check_ai_logic(advisory_hints: list[str]) -> list[str]:
     except json.JSONDecodeError as e:
         return [f"AI 偵錯部回傳非合法 JSON（{e}）：{cleaned[:200]}"]
 
-    if not result.get("passed", True):
-        return result.get("bugs", ["AI 偵錯部回報邏輯異常"])
+    if not isinstance(result, dict):
+        return [f"AI 偵錯部回傳非 JSON 物件：{cleaned[:200]}"]
+
+    raw_bugs = result.get("bugs") or []
+    raw_missing = result.get("missing_requirements") or []
+    combined = []
+    if isinstance(raw_bugs, list):
+        combined.extend(str(b).strip() for b in raw_bugs if str(b).strip())
+    if isinstance(raw_missing, list):
+        combined.extend(f"[需求未實作] {str(m).strip()}" for m in raw_missing if str(m).strip())
+
+    # 只要有明確 Bug、有未實作需求，或模型判定 passed=false，皆強制退件
+    if combined or not result.get("passed", True):
+        return combined or ["AI 偵錯部回報邏輯異常或需求驗收未通過"]
     return []
 
 
 def main():
+    plan_spec = load_plan_spec()
+    diff_info = get_frontend_git_diff()
     css_errors, advisory_hints = check_css_class_alignment()
+
     all_bugs = (
         check_security_rules()
         + check_js_syntax()
@@ -370,19 +525,20 @@ def main():
         + check_story_json()
         + check_dom_alignment()
         + css_errors
+        + check_meaningful_diff(plan_spec, diff_info)
     )
 
     if not all_bugs:
         all_bugs.extend(check_browser_e2e())
 
     if not all_bugs:
-        all_bugs.extend(check_ai_logic(advisory_hints))
+        all_bugs.extend(check_ai_logic(advisory_hints, plan_spec, diff_info))
 
     if all_bugs:
         print("DEBUG_FAILED: " + " || ".join(all_bugs))
         raise SystemExit(1)
 
-    print("DEBUG_PASSED: 所有資安規則、語法、防撞名、核心錨點、DOM/CSS 對齊、無頭瀏覽器實測與 7 點遊戲邏輯檢查皆通過。")
+    print("DEBUG_PASSED: 所有資安規則、語法、防撞名、核心錨點、DOM/CSS 對齊、無頭瀏覽器實測與 8 點需求／邏輯驗收皆通過。")
 
 
 if __name__ == "__main__":
