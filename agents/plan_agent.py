@@ -8,6 +8,7 @@ ISSUE_TITLE = os.environ.get("ISSUE_TITLE", "")
 ISSUE_BODY = os.environ.get("ISSUE_BODY", "")
 PLAN_OUTPUT_PATH = "/tmp/plan_spec.txt"
 GUARDRAILS_PATH = "agents/coding_guardrails.md"
+GAME_DATA_PATH = "data/game_data.js"
 
 DISCUSS_PLANNER_PROMPT = """
 你是武俠文字冒險網頁遊戲公司的「企劃部總監」。
@@ -32,7 +33,7 @@ SPEC_PLANNER_PROMPT = """
 請務必涵蓋以下五個項目（使用繁體中文，內容具體明確，避免空泛形容詞）：
 1. 【核心玩法與劇情規則】：明確定義新增或修改的場景節點（scene_id）、選項邏輯、數值公式（明確寫出條件邏輯為「且」或「或」）、臨時關卡狀態備份邊界（不可覆蓋永久成長數值）。
 2. 【UI/UX 介面優化規格】：明確說明 index.html 與 style.css 需新增或調整的版面區塊、雙主題字色對比、絕對定位父層 relative 規則、強制彈窗隱藏關閉鈕（#modal-close-btn）規則。
-3. 【程式互動邏輯指引】：明確說明 engine.js 需配合實作的 DOM 操作、點擊／拖曳共存防抖保護、遮罩格選中揭字、行內樣式重置與防呆條件。
+3. 【程式互動邏輯指引】：明確說明 engine.js 需配合實作的 DOM 操作、點擊／拖曳共存防抖保護、遮罩格選中揭字、行內樣式重置與防呆條件（提醒 engine.js 直接讀取 data/game_data.js 全域常數，勿重複宣告）。
 4. 【美術場景視覺需求】：列出本次新增或調整的場景名稱、圖檔路徑（assets/scenes/xxx.jpg）與畫面氛圍重點，供美術部繪製插圖。
 5. 【跨檔案介面契約表（唯一命名基準）】：以條列方式鎖定本次所有新增或修改的 DOM ID（index.html ↔ engine.js）與 CSS Class 名稱（index.html / engine.js ↔ style.css），程式部各檔案必須逐字對齊，不得自行改名。
 """
@@ -61,9 +62,25 @@ def load_guardrails() -> str:
     return ""
 
 
+def summarize_game_data() -> str:
+    if not os.path.exists(GAME_DATA_PATH):
+        return ""
+    with open(GAME_DATA_PATH, "r", encoding="utf-8", errors="replace") as f:
+        content = f.read()
+    symbols = re.findall(r"^(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\b", content, re.MULTILINE)
+    return (
+        f"=== {GAME_DATA_PATH}（唯讀靜態資料層，共 {len(content.splitlines())} 行，已於 index.html 先於 engine.js 載入） ===\n"
+        f"已宣告全域常數（共 {len(symbols)} 個，engine.js 直接讀取不可重複宣告）：{', '.join(symbols)}"
+    )
+
+
 def load_game_context() -> str:
     """以全專案結構索引取代盲目字元截斷，確保企劃看清全部 DOM ID、CSS Class 與 engine.js 函式。"""
     blocks = []
+
+    data_summary = summarize_game_data()
+    if data_summary:
+        blocks.append(data_summary)
 
     if os.path.exists("index.html"):
         with open("index.html", "r", encoding="utf-8", errors="replace") as f:
