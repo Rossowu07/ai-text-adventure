@@ -22,6 +22,7 @@ let maxCombo = 0;
 let enemyMaxHp = 120;
 let enemyHp = 120;
 let isUltimateReady = false;
+let targetTime = 0;
 let timeLeft = 180;
 let timerInterval = null;
 let isStageEnded = false;
@@ -31,6 +32,13 @@ let resonanceTimeoutId = null;
 
 let isBountyStage = false;
 let bountyBackup = null;
+
+let jianghuSectProgress = {
+  water: 0,
+  metal: 0,
+  wood: 0,
+  unlockedPassives: []
+};
 
 let patrolProgress = {
   date: "",
@@ -76,6 +84,8 @@ let elModalCloseBtn;
 let elModalTitle;
 let elModalDesc;
 let elModalOptions;
+let elSectCabinetModal;
+let elSectProgressList;
 
 function initDomRefs() {
   elAlertOverlay = document.getElementById("alert-overlay");
@@ -110,6 +120,8 @@ function initDomRefs() {
   elModalTitle = document.getElementById("modal-title");
   elModalDesc = document.getElementById("modal-desc");
   elModalOptions = document.getElementById("modal-options");
+  elSectCabinetModal = document.getElementById("sect-cabinet-modal");
+  elSectProgressList = document.getElementById("sect-progress-list");
 
   if (elModalOverlay) {
     elModalContent = elModalOverlay.querySelector(".modal-content");
@@ -129,6 +141,66 @@ function initDomRefs() {
     elPatrolBanner.setAttribute("role", "button");
     elPatrolBanner.setAttribute("tabindex", "0");
     elPatrolBanner.setAttribute("aria-label", "開啟六扇門巡檢面板");
+  }
+}
+
+function loadSectProgress() {
+  try {
+    const raw = localStorage.getItem("jianghu_sect_progress");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        jianghuSectProgress = {
+          water: Number(parsed.water) || 0,
+          metal: Number(parsed.metal) || 0,
+          wood: Number(parsed.wood) || 0,
+          unlockedPassives: Array.isArray(parsed.unlockedPassives) ? parsed.unlockedPassives : []
+        };
+      }
+    }
+  } catch (e) {
+    // 忽略讀取例外
+  }
+}
+
+function saveSectProgress() {
+  try {
+    localStorage.setItem("jianghu_sect_progress", JSON.stringify(jianghuSectProgress));
+  } catch (e) {
+    // 忽略儲存例外
+  }
+}
+
+function checkSectPassives(element) {
+  if (element === "water") {
+    jianghuSectProgress.water++;
+    if (jianghuSectProgress.water >= 10 && !jianghuSectProgress.unlockedPassives.includes("water_wudang")) {
+      jianghuSectProgress.unlockedPassives.push("water_wudang");
+      showTrailMessage("解鎖武當【太極無相功】！每回合結束自動恢復 5 點氣血。");
+    }
+  } else if (element === "metal") {
+    jianghuSectProgress.metal++;
+    if (jianghuSectProgress.metal >= 10 && !jianghuSectProgress.unlockedPassives.includes("metal_shaolin")) {
+      jianghuSectProgress.unlockedPassives.push("metal_shaolin");
+      showTrailMessage("解鎖少林【金剛不壞體】！防禦時減免 15% 傷害。");
+    }
+  } else if (element === "wood") {
+    jianghuSectProgress.wood++;
+    if (jianghuSectProgress.wood >= 10 && !jianghuSectProgress.unlockedPassives.includes("wood_tang")) {
+      jianghuSectProgress.unlockedPassives.push("wood_tang");
+      showTrailMessage("解鎖唐門【含沙射影】！暴擊率提升 10%。");
+    }
+  }
+  saveSectProgress();
+}
+
+function applyEndOfTurnPassives() {
+  if (jianghuSectProgress.unlockedPassives.includes("water_wudang")) {
+    if (playerHp < playerMaxHp) {
+      playerHp = Math.min(playerMaxHp, playerHp + 5);
+      showTrailMessage("太極無相功運轉：氣血回覆 5 點。");
+      updateStatusUI();
+    }
   }
 }
 
@@ -350,13 +422,14 @@ function stopTimer() {
 
 function startTimer() {
   stopTimer();
+  targetTime = Date.now() + (timeLeft * 1000);
   if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
   timerInterval = setInterval(() => {
     if (isStageEnded) {
       stopTimer();
       return;
     }
-    timeLeft = Math.max(0, timeLeft - 1);
+    timeLeft = Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
     if (elBattleTimer) elBattleTimer.textContent = formatTimer(timeLeft);
     syncDangerOverlay();
     if (timeLeft === 0) {
@@ -365,10 +438,10 @@ function startTimer() {
       if (isBountyStage) {
         showDefeatModal("限時已至！採花蜂・段七踏水遁逃，通緝緝拿功虧一簣。");
       } else {
-        showDefeatModal("時限已至，氣息渙散，遭敵軍包圍。");
+        showDefeatModal("限時已至，力竭落敗！");
       }
     }
-  }, 1000);
+  }, 250);
 }
 
 function updateElementVisuals(element) {
@@ -700,6 +773,23 @@ function handleTileInteraction(r, c) {
 
   if (currentPath.length >= 4) return;
 
+  if (tile.isMist && !tile.selected) {
+    tile.isMist = false;
+    tile.selected = true;
+    currentPath.push({ r, c, char: tile.char });
+    renderGridBoard(gridMatrix);
+    updateSlotsDisplay();
+    updateActionLog("你運起內力，一掌震散眼前寒江濃霧！");
+    if (currentPath.length === 4) {
+      if (elSlotsWrapper) elSlotsWrapper.classList.add("pulse-complete");
+      setTimeout(() => {
+        if (elSlotsWrapper) elSlotsWrapper.classList.remove("pulse-complete");
+        verifySelection();
+      }, 180);
+    }
+    return;
+  }
+
   if (currentPath.length > 0) {
     const last = currentPath[currentPath.length - 1];
     if (last.r === r && last.c === c) {
@@ -734,7 +824,7 @@ function handleTileInteraction(r, c) {
         targetEl.style.animation = "";
         targetEl.classList.add("qi-blocked");
       }
-      updateActionLog("真氣受阻！僅能依照四向（上、下、左、右）經絡運功破陣。");
+      updateActionLog("真氣受阻！僅能依照四向（上, 下, 左, 右）經絡運功破陣。");
       return;
     }
   }
@@ -754,7 +844,11 @@ function handleTileInteraction(r, c) {
 }
 
 function applyDamageToPlayer(amount) {
-  playerHp = Math.max(0, playerHp - amount);
+  let finalDmg = amount;
+  if (jianghuSectProgress.unlockedPassives.includes("metal_shaolin")) {
+    finalDmg = Math.round(finalDmg * 0.85);
+  }
+  playerHp = Math.max(0, playerHp - finalDmg);
   flashOverlay("red");
 }
 
@@ -777,6 +871,10 @@ function verifySelection() {
     idiomElement = matchedElement;
   }
 
+  if (idiomElement) {
+    checkSectPassives(idiomElement);
+  }
+
   if (idiomElement === "water") {
     notifyTaskProgress("elem_water", 1);
   }
@@ -786,6 +884,9 @@ function verifySelection() {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
     let baseDmg = 45 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 15;
+    if (jianghuSectProgress.unlockedPassives.includes("wood_tang")) {
+      baseDmg = Math.round(baseDmg * 1.1);
+    }
     damage = Math.round(baseDmg * 1.5);
 
     if (isBountyStage && idiomElement === "water") {
@@ -808,6 +909,9 @@ function verifySelection() {
     if (playerCombo > maxCombo) maxCombo = playerCombo;
     playerMana = Math.min(100, playerMana + 25);
     let baseDmg = 25 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 8;
+    if (jianghuSectProgress.unlockedPassives.includes("wood_tang")) {
+      baseDmg = Math.round(baseDmg * 1.1);
+    }
     damage = Math.round(baseDmg);
 
     if (isBountyStage && idiomElement === "water") {
@@ -827,13 +931,16 @@ function verifySelection() {
     playerCombo++;
     if (playerCombo > maxCombo) maxCombo = playerCombo;
     let baseDmg = 30 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 10;
+    if (jianghuSectProgress.unlockedPassives.includes("wood_tang")) {
+      baseDmg = Math.round(baseDmg * 1.1);
+    }
     damage = Math.round(baseDmg);
 
     if (isBountyStage && matchedElement === "water") {
       damage = Math.round(damage * 1.5);
       updateActionLog("【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！");
     }
-        if (isUltimateReady) {
+    if (isUltimateReady) {
       damage = Math.round(damage * 1.8);
       isUltimateReady = false;
       if (elBtnUltimate) elBtnUltimate.classList.remove("active");
@@ -848,6 +955,7 @@ function verifySelection() {
     updateActionLog(`【氣機逆行】拼湊「${word}」非武道正宗，氣血逆流反受 10 點內傷，內力消損 5%！`);
   }
 
+  applyEndOfTurnPassives();
   updateStatusUI();
 
   if (playerHp <= 0) {
@@ -1090,6 +1198,10 @@ function checkStageClear() {
         {
           label: "再戰江湖（重新開始）",
           onClick: () => resetGame()
+        },
+        {
+          label: "檢視門派心法閣",
+          onClick: () => renderSectCabinetModal()
         }
       ]
     );
@@ -1185,6 +1297,99 @@ function startBountyFight() {
   updateStatusUI();
   updateActionLog("【特別通緝】水汽迷離，四格已被黑霧籠罩！速速緝拿採花蜂段七！", "log-elem-water");
   startTimer();
+}
+
+function renderSectCabinetModal() {
+  if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
+
+  if (elModalCloseBtn) {
+    elModalCloseBtn.classList.remove("hidden");
+    elModalCloseBtn.onclick = closeModal;
+  }
+
+  if (elModalContent) {
+    elModalContent.classList.add("parchment-theme");
+  }
+
+  elModalTitle.textContent = "🏛️ 門派心法閣";
+  elModalTitle.style.color = "";
+  elModalTitle.style.marginBottom = "";
+
+  elModalDesc.textContent = "傳世內功心法傳承地。透過在江湖戰鬥中累積解開五行成語之次數，可解鎖各大門派之傳世被動心法！";
+  elModalDesc.style.color = "";
+  elModalDesc.style.marginBottom = "";
+
+  while (elModalOptions.firstChild) {
+    elModalOptions.removeChild(elModalOptions.firstChild);
+  }
+  elModalOptions.style.display = "block";
+
+  const sects = [
+    {
+      id: "water_wudang",
+      name: "武當派・太極無相功",
+      elem: "水系",
+      current: jianghuSectProgress.water,
+      target: 10,
+      desc: "被動效果：每回合結束自動恢復 5 點氣血。",
+      unlocked: jianghuSectProgress.unlockedPassives.includes("water_wudang")
+    },
+    {
+      id: "metal_shaolin",
+      name: "少林寺・金剛不壞體",
+      elem: "金系",
+      current: jianghuSectProgress.metal,
+      target: 10,
+      desc: "被動效果：遭受攻擊時自動減免 15% 傷害。",
+      unlocked: jianghuSectProgress.unlockedPassives.includes("metal_shaolin")
+    },
+    {
+      id: "wood_tang",
+      name: "唐門・含沙射影",
+      elem: "木系",
+      current: jianghuSectProgress.wood,
+      target: 10,
+      desc: "被動效果：所有成語招式暴擊與基礎威能提升 10%。",
+      unlocked: jianghuSectProgress.unlockedPassives.includes("wood_tang")
+    }
+  ];
+
+  sects.forEach(sect => {
+    const card = document.createElement("div");
+    card.className = "parchment-task-card";
+
+    const header = document.createElement("div");
+    header.className = "task-card-header";
+
+    const title = document.createElement("span");
+    title.className = "task-title";
+    title.textContent = sect.name;
+
+    const progress = document.createElement("span");
+    progress.className = "task-progress-tag";
+    progress.textContent = `[${Math.min(sect.target, sect.current)}/${sect.target}] (${sect.elem})`;
+
+    header.appendChild(title);
+    header.appendChild(progress);
+
+    const desc = document.createElement("p");
+    desc.className = "task-desc";
+    desc.textContent = sect.desc;
+
+    card.appendChild(header);
+    card.appendChild(desc);
+
+    if (sect.unlocked) {
+      const stamp = document.createElement("div");
+      stamp.className = "stamp-claimed";
+      stamp.textContent = "已解鎖";
+      card.appendChild(stamp);
+    }
+
+    elModalOptions.appendChild(card);
+  });
+
+  elModalOverlay.classList.remove("hidden");
 }
 
 function renderPatrolModal() {
@@ -1341,6 +1546,18 @@ function renderPatrolModal() {
   }
 
   elModalOptions.appendChild(finalBox);
+
+  const cabinetBtn = document.createElement("button");
+  cabinetBtn.type = "button";
+  cabinetBtn.className = "btn-wood";
+  cabinetBtn.style.marginTop = "12px";
+  cabinetBtn.style.width = "100%";
+  cabinetBtn.textContent = "🏛️ 開啟門派心法閣";
+  cabinetBtn.addEventListener("click", () => {
+    renderSectCabinetModal();
+  });
+  elModalOptions.appendChild(cabinetBtn);
+
   elModalOverlay.classList.remove("hidden");
 }
 
@@ -1372,7 +1589,7 @@ function startStage(index) {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog("凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！");
+  updateActionLog("凝神聚氣，以四向經絡（上, 下, 左, 右）連線成語破敵！");
   startTimer();
 }
 
@@ -1471,6 +1688,7 @@ async function initGame() {
   bindEvents();
   await loadStoryData();
   loadPatrolProgress();
+  loadSectProgress();
   updatePatrolBanner();
   startStage(0);
 }

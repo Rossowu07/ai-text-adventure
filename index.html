@@ -120,16 +120,18 @@
     <!-- 互動彈跳層 -->
     <div id="modal-overlay" class="modal-overlay hidden">
       <div class="modal-content parchment-theme">
-        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="關閉視窗">✖</button>
+        <button id="modal-close-btn" class="modal-close-btn hidden" type="button" aria-label="關閉視窗">✖</button>
         <h2 id="modal-title" class="modal-title"></h2>
         <p id="modal-desc" class="modal-desc"></p>
         <div id="modal-options" class="modal-options"></div>
       </div>
     </div>
+    <!-- 補足引擎對應之門派心法閣與進度列表 DOM 容器 -->
+    <div id="sect-cabinet-modal" class="hidden"></div>
+    <div id="sect-progress-list" class="hidden"></div>
   </main>
 
   <script src="data/game_data.js"></script>
   <script src="engine.js"></script>
 </body>
-</html>
 </html>
