@@ -42,6 +42,13 @@ let jianghuSectProgress = {
   tangmen: false
 };
 
+const HEART_METHOD_STORAGE_KEY = "wuxia_heart_methods_v1";
+let heartMethodState = {
+  primary: "metal",
+  secondary: "wood",
+  unlocked: ["metal", "wood", "water", "fire", "earth"]
+};
+
 let patrolProgress = {
   date: "",
   tasks: {
@@ -62,6 +69,8 @@ let elTrailText;
 let elProgressBar;
 let elPlayerHpText;
 let elPlayerHpBar;
+let elPlayerHeartBadges;
+let elBtnHeartModal;
 let elCorruptVal;
 let elCorruptFill;
 let elComboBadge;
@@ -98,6 +107,8 @@ function initDomRefs() {
   elProgressBar = document.getElementById("dungeon-progress-bar");
   elPlayerHpText = document.getElementById("player-hp-text");
   elPlayerHpBar = document.getElementById("player-hp-bar");
+  elPlayerHeartBadges = document.getElementById("player-heart-badges");
+  elBtnHeartModal = document.getElementById("btn-heart-method-modal");
   elCorruptVal = document.getElementById("corrupt-val");
   elCorruptFill = document.getElementById("corrupt-fill");
   elComboBadge = document.getElementById("combo-badge");
@@ -148,6 +159,222 @@ function getTodayKey() {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function loadHeartMethodState() {
+  try {
+    const raw = localStorage.getItem(HEART_METHOD_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        heartMethodState = {
+          primary: typeof parsed.primary === "string" ? parsed.primary : "metal",
+          secondary: typeof parsed.secondary === "string" ? parsed.secondary : "wood",
+          unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : ["metal", "wood", "water", "fire", "earth"]
+        };
+        return;
+      }
+    }
+  } catch (e) {
+    // 忽略讀取例外
+  }
+  saveHeartMethodState();
+}
+
+function saveHeartMethodState() {
+  try {
+    localStorage.setItem(HEART_METHOD_STORAGE_KEY, JSON.stringify(heartMethodState));
+  } catch (e) {
+    // 忽略儲存例外
+  }
+}
+
+function hasEquippedHeartMethod(elem) {
+  return heartMethodState.primary === elem || heartMethodState.secondary === elem;
+}
+
+function renderPlayerHeartBadges() {
+  if (!elPlayerHeartBadges) return;
+  while (elPlayerHeartBadges.firstChild) {
+    elPlayerHeartBadges.removeChild(elPlayerHeartBadges.firstChild);
+  }
+
+  const primaryMeta = ELEMENT_META[heartMethodState.primary] || ELEMENT_META.metal;
+  const secondaryMeta = ELEMENT_META[heartMethodState.secondary] || ELEMENT_META.wood;
+
+  const primaryBadge = document.createElement("span");
+  primaryBadge.className = `heart-badge-item slot-primary ${heartMethodState.primary}`;
+  primaryBadge.textContent = primaryMeta.label;
+  primaryBadge.setAttribute("title", `主修心法：${primaryMeta.label}行（天位）`);
+  primaryBadge.addEventListener("click", (e) => {
+    e.stopPropagation();
+    renderHeartMethodModal();
+  });
+  elPlayerHeartBadges.appendChild(primaryBadge);
+
+  const secondaryBadge = document.createElement("span");
+  secondaryBadge.className = `heart-badge-item slot-secondary ${heartMethodState.secondary}`;
+  secondaryBadge.textContent = secondaryMeta.label;
+  secondaryBadge.setAttribute("title", `輔修心法：${secondaryMeta.label}行（地位）`);
+  secondaryBadge.addEventListener("click", (e) => {
+    e.stopPropagation();
+    renderHeartMethodModal();
+  });
+  elPlayerHeartBadges.appendChild(secondaryBadge);
+}
+
+function renderHeartMethodModal() {
+  if (!elModalOverlay || !elModalTitle || !elModalDesc || !elModalOptions) return;
+
+  if (elModalCloseBtn) {
+    elModalCloseBtn.classList.remove("hidden");
+    elModalCloseBtn.onclick = closeModal;
+  }
+
+  if (elModalContent) {
+    elModalContent.classList.add("parchment-theme");
+  }
+
+  elModalTitle.textContent = "📜 五行心法周天譜";
+  elModalTitle.style.color = "";
+  elModalTitle.style.marginBottom = "";
+
+  elModalDesc.textContent = "自由裝配主修（天位）與輔修（地位）五行心法。宗派藏經閣進度達標後自動升級為門派絕學！";
+  elModalDesc.style.color = "";
+  elModalDesc.style.marginBottom = "";
+
+  while (elModalOptions.firstChild) {
+    elModalOptions.removeChild(elModalOptions.firstChild);
+  }
+  elModalOptions.style.display = "block";
+
+  const heartMethods = [
+    {
+      id: "metal",
+      name: (jianghuSectProgress.shaolin ? "【少林】金剛破煞功" : "金・裂金斷玉訣"),
+      desc: "成功打出金屬性成語時，無視敵方護體氣勢，額外造成破甲爆擊（+35% 傷害）。",
+      elem: "metal"
+    },
+    {
+      id: "wood",
+      name: (jianghuSectProgress.tangmen ? "【唐門】暴雨枯木錄" : "木・枯木逢春錄"),
+      desc: "打出木屬性成語時，吸收傷害的 50% 轉化為自身氣血，且每回合自動調息恢復 5 點內力。",
+      elem: "wood"
+    },
+    {
+      id: "water",
+      name: (jianghuSectProgress.wudang ? "【武當】真武太極水鏡" : "水・玄冥凝冰功"),
+      desc: "打出水屬性成語時，凍結戰鬥倒數計時 5 秒，並減緩敵方氣勢威脅。",
+      elem: "water"
+    },
+    {
+      id: "fire",
+      name: "火・九陽熾炎勁",
+      desc: "打出火屬性成語時，引爆相鄰格產生字盤震盪，並附帶燃燒狀態（每秒敵方扣除 3 點氣血）。",
+      elem: "fire"
+    },
+    {
+      id: "earth",
+      name: "土・厚土磐石頌",
+      desc: "受到傷害降低 25%，每消除一次成語獲得一層「真元護體盾」（可抵擋下一次失誤扣血）。",
+      elem: "earth"
+    }
+  ];
+
+  heartMethods.forEach(method => {
+    const card = document.createElement("div");
+    card.className = "parchment-task-card heart-method-card";
+
+    const isPrimary = (heartMethodState.primary === method.id);
+    const isSecondary = (heartMethodState.secondary === method.id);
+
+    if (isPrimary) card.classList.add("equipped-primary");
+    if (isSecondary) card.classList.add("equipped-secondary");
+
+    const header = document.createElement("div");
+    header.className = "task-card-header";
+
+    const title = document.createElement("span");
+    title.className = "heart-method-title";
+    title.textContent = method.name;
+
+    header.appendChild(title);
+
+    const desc = document.createElement("p");
+    desc.className = "heart-method-desc";
+    desc.textContent = method.desc;
+
+    card.appendChild(header);
+    card.appendChild(desc);
+
+    if (isPrimary) {
+      const stamp = document.createElement("div");
+      stamp.className = "stamp-claimed";
+      stamp.textContent = "主修（天位）";
+      card.appendChild(stamp);
+    } else if (isSecondary) {
+      const stamp = document.createElement("div");
+      stamp.className = "stamp-claimed";
+      stamp.style.borderColor = "var(--accent-blue)";
+      stamp.style.color = "var(--accent-blue)";
+      stamp.textContent = "輔修（地位）";
+      card.appendChild(stamp);
+    }
+
+    const actionRow = document.createElement("div");
+    actionRow.style.display = "flex";
+    actionRow.style.gap = "8px";
+    actionRow.style.marginTop = "8px";
+
+    const setPrimaryBtn = document.createElement("button");
+    setPrimaryBtn.type = "button";
+    setPrimaryBtn.className = "btn-wood";
+    setPrimaryBtn.style.flex = "1";
+    setPrimaryBtn.textContent = isPrimary ? "目前為主修" : "設為主修（天位）";
+    setPrimaryBtn.disabled = isPrimary;
+    setPrimaryBtn.addEventListener("click", () => {
+      heartMethodState.primary = method.id;
+      if (heartMethodState.secondary === method.id) {
+        heartMethodState.secondary = (method.id === "metal" ? "wood" : "metal");
+      }
+      saveHeartMethodState();
+      renderPlayerHeartBadges();
+      renderHeartMethodModal();
+    });
+
+    const setSecondaryBtn = document.createElement("button");
+    setSecondaryBtn.type = "button";
+    setSecondaryBtn.className = "btn-wood";
+    setSecondaryBtn.style.flex = "1";
+    setSecondaryBtn.textContent = isSecondary ? "目前為輔修" : "設為輔修（地位）";
+    setSecondaryBtn.disabled = isSecondary;
+    setSecondaryBtn.addEventListener("click", () => {
+      heartMethodState.secondary = method.id;
+      if (heartMethodState.primary === method.id) {
+        heartMethodState.primary = (method.id === "metal" ? "wood" : "metal");
+      }
+      saveHeartMethodState();
+      renderPlayerHeartBadges();
+      renderHeartMethodModal();
+    });
+
+    actionRow.appendChild(setPrimaryBtn);
+    actionRow.appendChild(setSecondaryBtn);
+    card.appendChild(actionRow);
+
+    elModalOptions.appendChild(card);
+  });
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "btn-wood";
+  closeBtn.style.width = "100%";
+  closeBtn.style.marginTop = "10px";
+  closeBtn.textContent = "關閉周天譜";
+  closeBtn.addEventListener("click", closeModal);
+  elModalOptions.appendChild(closeBtn);
+
+  elModalOverlay.classList.remove("hidden");
 }
 
 function loadPatrolProgress() {
@@ -231,15 +458,15 @@ function accumulateSectProgress(element) {
   if (element === "water" && jianghuSectProgress.water >= 10 && !jianghuSectProgress.wudang) {
     jianghuSectProgress.wudang = true;
     saveSectProgress();
-    showTrailMessage("江湖聲望大振，解鎖【武當派】傳世心法！");
+    showTrailMessage("江湖聲望大振，解鎖【武當派】傳世心法（真武太極水鏡）！");
   } else if (element === "metal" && jianghuSectProgress.metal >= 10 && !jianghuSectProgress.shaolin) {
     jianghuSectProgress.shaolin = true;
     saveSectProgress();
-    showTrailMessage("江湖聲望大振，解鎖【少林寺】傳世心法！");
+    showTrailMessage("江湖聲望大振，解鎖【少林寺】傳世心法（金剛破煞功）！");
   } else if (element === "wood" && jianghuSectProgress.wood >= 10 && !jianghuSectProgress.tangmen) {
     jianghuSectProgress.tangmen = true;
     saveSectProgress();
-    showTrailMessage("江湖聲望大振，解鎖【唐門】傳世心法！");
+    showTrailMessage("江湖聲望大振，解鎖【唐門】傳世心法（暴雨枯木錄）！");
   } else {
     saveSectProgress();
   }
@@ -249,6 +476,11 @@ function applyEndOfTurnPassives() {
   if (jianghuSectProgress.wudang && playerHp > 0 && playerHp < playerMaxHp) {
     playerHp = Math.min(playerMaxHp, playerHp + 5);
     updateTrailBarOrLogIfAny("武當《太極相生》運轉，氣血回覆 5 點！");
+  }
+  if (hasEquippedHeartMethod("wood") && playerHp > 0 && playerHp < playerMaxHp) {
+    playerHp = Math.min(playerMaxHp, playerHp + 3);
+    playerMana = Math.min(playerMaxMana, playerMana + 5);
+    updateTrailBarOrLogIfAny("【枯木逢春錄】調息周天，氣血與內力微幅滋養！");
   }
 }
 
@@ -276,7 +508,7 @@ function renderSectCabinetModal(returnToVictory = false) {
   elModalTitle.style.color = "";
   elModalTitle.style.marginBottom = "";
 
-  elModalDesc.textContent = "匯聚五行成語造詣，解鎖武林三大宗門傳世被動心法：";
+  elModalDesc.textContent = "匯聚五行成語造詣，解鎖武林三大宗門傳世被動心法與絕學：";
   elModalDesc.style.color = "";
   elModalDesc.style.marginBottom = "";
 
@@ -288,30 +520,30 @@ function renderSectCabinetModal(returnToVictory = false) {
   const sects = [
     {
       id: "wudang",
-      name: "武當派・太極無相功",
+      name: "武當派・真武太極水鏡",
       elemKey: "water",
       elemLabel: "水行",
       current: jianghuSectProgress.water,
       unlocked: jianghuSectProgress.wudang,
-      desc: "水系成語累積達 10 次解鎖。被動：有效成語命中且存活時，每回合結束自動恢復 5 點氣血。"
+      desc: "水系成語累積達 10 次解鎖。被動：有效成語命中且存活時，每回合結束自動恢復 5 點氣血，水系絕學威能倍增。"
     },
     {
       id: "shaolin",
-      name: "少林寺・金剛不壞體",
+      name: "少林寺・金剛破煞功",
       elemKey: "metal",
       elemLabel: "金行",
       current: jianghuSectProgress.metal,
       unlocked: jianghuSectProgress.shaolin,
-      desc: "金系成語累積達 10 次解鎖。被動：防禦與氣機逆行反噬時，受到的內傷傷害減免 15%。"
+      desc: "金系成語累積達 10 次解鎖。被動：防禦與氣機逆行反噬時，受到的內傷傷害減免 15%，金系絕學破甲。"
     },
     {
       id: "tangmen",
-      name: "唐門・暴雨梨花針",
+      name: "唐門・暴雨枯木錄",
       elemKey: "wood",
       elemLabel: "木行",
       current: jianghuSectProgress.wood,
       unlocked: jianghuSectProgress.tangmen,
-      desc: "木系成語累積達 10 次解鎖。被動：有效成語命中時，額外附加 10 點固定暗器傷害。"
+      desc: "木系成語累積達 10 次解鎖。被動：有效成語命中時，額外附加 10 點固定暗器傷害與吸血。"
     }
   ];
 
@@ -643,6 +875,7 @@ function updateStatusUI() {
       elComboBadge.classList.add("hidden");
     }
   }
+  renderPlayerHeartBadges();
   syncDangerOverlay();
 }
 
@@ -953,7 +1186,7 @@ function handleTileInteraction(r, c) {
         targetEl.style.animation = "";
         targetEl.classList.add("qi-blocked");
       }
-      updateActionLog("真氣受阻！僅能依照四向（上、下、左、右）經絡運功破陣。");
+      updateActionLog("真氣受阻！僅能依照四向（上, 下, 左, 右）經絡運功破陣。");
       return;
     }
   }
@@ -993,6 +1226,9 @@ function applyDamageToPlayer(amount) {
   let actualDmg = amount;
   if (jianghuSectProgress.shaolin) {
     actualDmg = Math.max(1, Math.round(amount * 0.85));
+  }
+  if (hasEquippedHeartMethod("earth")) {
+    actualDmg = Math.max(1, Math.round(amount * 0.75));
   }
   playerHp = Math.max(0, playerHp - actualDmg);
   flashOverlay("red");
@@ -1035,9 +1271,27 @@ function verifySelection() {
     let baseDmg = 45 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 15;
     damage = Math.round(baseDmg * 1.5);
 
+    if (hasEquippedHeartMethod("metal") && idiomElement === "metal") {
+      damage = Math.round(damage * 1.35);
+      logMessage = "【裂金斷玉訣】破甲爆擊觸發！";
+    }
+    if (hasEquippedHeartMethod("wood") && idiomElement === "wood") {
+      const healAmt = Math.round(damage * 0.5);
+      playerHp = Math.min(playerMaxHp, playerHp + healAmt);
+      logMessage = `【枯木逢春錄】吸收生氣，回復 ${healAmt} 點氣血！`;
+    }
+    if (hasEquippedHeartMethod("water") && idiomElement === "water") {
+      timeLeft += 5;
+      logMessage = "【玄冥凝冰功】凍結時光，剩餘時間延長 5 秒！";
+    }
+    if (hasEquippedHeartMethod("fire") && idiomElement === "fire") {
+      damage = Math.round(damage * 1.4);
+      logMessage = "【九陽熾炎勁】烈火焚心，附加強烈燃燒！";
+    }
+
     if (isBountyStage && idiomElement === "water") {
       damage = Math.round(damage * 1.5);
-      logMessage = "【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！";
+      logMessage = logMessage ? `${logMessage} 【寒江霧鎖】水行成語威能額外激增 50%！` : "【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！";
     }
 
     if (isUltimateReady) {
@@ -1088,9 +1342,14 @@ function verifySelection() {
     let baseDmg = 30 + playerBonusDmg + Math.min(playerCombo - 1, 5) * 10;
     damage = Math.round(baseDmg);
 
+    if (hasEquippedHeartMethod(matchedElement)) {
+      damage = Math.round(damage * 1.2);
+      logMessage = `【雙心法共鳴】${ELEMENT_META[matchedElement]?.label || ""}行心法增幅威能！`;
+    }
+
     if (isBountyStage && matchedElement === "water") {
       damage = Math.round(damage * 1.5);
-      logMessage = "【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！";
+      logMessage = logMessage ? `${logMessage} 【寒江霧鎖】水行成語傷害額外激增 50%！` : "【寒江霧鎖】引動江濤之威，水行成語傷害額外激增 50%！";
     }
 
     if (isUltimateReady) {
@@ -1659,7 +1918,7 @@ function startStage(index) {
   renderGridBoard(matrix);
   updateSlotsDisplay();
   updateStatusUI();
-  updateActionLog("凝神聚氣，以四向經絡（上、下、左、右）連線成語破敵！");
+  updateActionLog("凝神聚氣，以四向經絡（上, 下, 左, 右）連線成語破敵！");
   startTimer();
 }
 
@@ -1685,6 +1944,15 @@ function bindEvents() {
   }
   if (elBtnUltimate) {
     elBtnUltimate.addEventListener("click", useUltimate);
+  }
+  if (elBtnHeartModal) {
+    elBtnHeartModal.addEventListener("click", renderHeartMethodModal);
+    elBtnHeartModal.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        renderHeartMethodModal();
+      }
+    });
   }
   if (elPatrolBanner) {
     elPatrolBanner.addEventListener("click", renderPatrolModal);
@@ -1759,7 +2027,9 @@ async function initGame() {
   await loadStoryData();
   loadPatrolProgress();
   loadSectProgress();
+  loadHeartMethodState();
   updatePatrolBanner();
+  renderPlayerHeartBadges();
   startStage(0);
 }
 
