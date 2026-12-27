@@ -71,6 +71,152 @@ body {
   background: #181d28;
 }
 
+.btn-heart-method-modal {
+  padding: 6px 12px;
+  background: linear-gradient(180deg, #2b2318 0%, #18130d 100%);
+  border: 1px solid var(--accent-gold);
+  color: var(--accent-gold-light);
+  font-size: 0.9rem;
+  font-weight: bold;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+}
+
+.btn-heart-method-modal:hover {
+  background: linear-gradient(180deg, #3d3222 0%, #241a12 100%);
+  border-color: #ffd175;
+  box-shadow: 0 0 8px rgba(226, 179, 88, 0.4);
+}
+
+.player-heart-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(12, 15, 22, 0.9);
+  border: 1px solid #2a3245;
+  padding: 6px 12px;
+  border-radius: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.heart-badge-slot {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: bold;
+  border: 1px solid currentColor;
+}
+
+.heart-badge-slot.main-slot {
+  color: var(--accent-gold);
+  background: rgba(226, 179, 88, 0.12);
+  border-color: rgba(226, 179, 88, 0.5);
+}
+
+.heart-badge-slot.sub-slot {
+  color: #70b0ff;
+  background: rgba(76, 143, 217, 0.12);
+  border-color: rgba(76, 143, 217, 0.5);
+}
+
+.heart-badge-resonance {
+  color: #ff9191;
+  background: rgba(217, 76, 76, 0.15);
+  border: 1px solid rgba(217, 76, 76, 0.5);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: bold;
+}
+
+.heart-method-card-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 12px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.heart-method-item-card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--parchment-border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heart-method-item-card.is-main {
+  border: 2px solid #b8860b;
+  background: rgba(226, 179, 88, 0.2);
+  box-shadow: inset 0 0 10px rgba(226, 179, 88, 0.3);
+}
+
+.heart-method-item-card.is-sub {
+  border: 2px dashed #4c8fd9;
+  background: rgba(76, 143, 217, 0.12);
+}
+
+.hm-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hm-card-title {
+  font-weight: bold;
+  font-size: 1.05rem;
+  color: var(--parchment-ink);
+}
+
+.hm-role-badge {
+  font-size: 0.75rem;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.hm-role-badge.main {
+  background: var(--accent-gold);
+  color: #2b1d0c;
+}
+
+.hm-role-badge.sub {
+  background: var(--accent-blue);
+  color: #ffffff;
+}
+
+.hm-card-desc {
+  font-size: 0.9rem;
+  color: var(--parchment-ink);
+  line-height: 1.4;
+}
+
+.hm-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.header-action-banner-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
 .alert-red {
   position: fixed;
   top: 0; left: 0; width: 100%; height: 100%;
@@ -600,7 +746,9 @@ body {
 .modal-content.parchment-theme .task-desc,
 .modal-content.parchment-theme .reward-box-desc,
 .modal-content.parchment-theme .sect-desc,
-.modal-content.parchment-theme .sect-title {
+.modal-content.parchment-theme .sect-title,
+.modal-content.parchment-theme .hm-card-desc,
+.modal-content.parchment-theme .hm-card-title {
   color: var(--parchment-ink);
   font-size: 0.95rem;
   line-height: 1.5;
